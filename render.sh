@@ -16,7 +16,8 @@ INSERT INTO message VALUES (1,'bonjour',0,'iMessage'),(1,'sms',0,'SMS'),(1,'grou
 INSERT INTO chat VALUES (43);
 INSERT INTO chat_message_join VALUES(3,1);
 SQL
-swiftc -D DEBUG -target arm64-apple-macosx14.0 -module-cache-path build/cache Sources/*.swift -o build/layout
+xcrun clang -arch arm64 -mmacosx-version-min=14.0 -c Sources/PTY.c -o build/pty.o
+swiftc -import-objc-header Sources/PTY.h build/pty.o -D DEBUG -target arm64-apple-macosx14.0 -module-cache-path build/cache Sources/*.swift -o build/layout
 build/layout --smoke
 for i in {0..12}; do test -s "build/view-$i.png"; done
 sips -s format jpeg build/view-0.png --out build/check.jpg >/dev/null

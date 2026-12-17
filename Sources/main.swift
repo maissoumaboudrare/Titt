@@ -153,11 +153,11 @@ let app = NSApplication.shared
     model.shell.draft = "printf 'test-%d' 42"
     model.shell.run()
     let limit = Date().addingTimeInterval(6)
-    while model.shell.process != nil && Date() < limit {
+    while !model.shell.text.contains("test-42") && Date() < limit {
       RunLoop.current.run(until: Date().addingTimeInterval(0.05))
     }
-    precondition(model.shell.text.contains("test-42") && model.shell.process == nil)
-    model.shell.text = "Saisis une commande zsh. Entrée pour lancer."
+    precondition(model.shell.text.contains("test-42"))
+    model.shell.stop()
     print("Shell OK")
     for n in 0..<100 {
       model.show(true)
