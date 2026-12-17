@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 struct ClockState: Codable {
@@ -40,15 +41,22 @@ func meeting(_ text: String) -> URL? {
 struct FocusCycle: Codable {
   var active = false
   var phase = 0
+  var plan: FocusPlan?
+  var settings: FocusPlan { plan ?? FocusPlan() }
   var name: String {
-    phase % 2 == 0 ? "Focus · \(phase/2+1)/4" : phase == 7 ? "Pause longue" : "Pause courte"
+    phase % 2 == 0
+      ? "Focus · \(phase/2+1)/\(settings.count)"
+      : phase == settings.count * 2 - 1 ? "Pause longue" : "Pause courte"
   }
-  var duration: Int { phase % 2 == 0 ? 1500 : phase == 7 ? 900 : 300 }
+  var duration: Int {
+    (phase % 2 == 0
+      ? settings.work : phase == settings.count * 2 - 1 ? settings.long : settings.short) * 60
+  }
   mutating func next(after deadline: Date, now: Date, clock: inout ClockState) {
     var base = deadline
     while active && base <= now {
       phase += 1
-      if phase >= 8 {
+      if phase >= settings.count * 2 {
         active = false
         phase = 0
         clock = ClockState()
@@ -82,4 +90,163 @@ func agentDecision(_ decision: Bool?) -> String {
 func downloadPartial(_ name: String) -> Bool {
   ["crdownload", "download", "part", "partial"].contains(
     (name as NSString).pathExtension.lowercased())
+}
+
+struct FocusPlan: Codable {
+  var work = 25, short = 5, long = 15, count = 4
+  init(_ defaults: UserDefaults? = nil) {
+    guard let defaults else { return }
+    func read(_ key: String, _ fallback: Int, _ maxValue: Int) -> Int {
+      let n = defaults.integer(forKey: key)
+      return (1...maxValue).contains(n) ? n : fallback
+    }
+    work = read("workMinutes", 25, 180)
+    short = read("shortMinutes", 5, 60)
+    long = read("longMinutes", 15, 120)
+    count = read("rounds", 4, 12)
+  }
+}
+struct Stopwatch: Codable {
+  var started: Date?
+  var accumulated: TimeInterval = 0
+  var laps = [TimeInterval]()
+  func elapsed(at now: Date) -> TimeInterval {
+    accumulated + (started.map { max(0, now.timeIntervalSince($0)) } ?? 0)
+  }
+  mutating func toggle(_ now: Date = Date()) {
+    if started == nil {
+      started = now
+    } else {
+      accumulated = elapsed(at: now)
+      started = nil
+    }
+  }
+  mutating func lap(_ now: Date = Date()) {
+    guard started != nil else { return }
+    laps.append(elapsed(at: now))
+  }
+  static func label(_ value: TimeInterval) -> String {
+    let v = Int(max(0, min(value, 3_153_600_000)) * 10)
+    return String(format: "%02d:%02d:%02d.%d", v / 36000, v / 600 % 60, v / 10 % 60, v % 10)
+  }
+}
+struct Alarm: Codable, Identifiable {
+  var id = UUID()
+  let name: String
+  let end: Date
+  func remaining(_ now: Date) -> Int { max(0, Int(ceil(end.timeIntervalSince(now)))) }
+}
+struct Notice: Equatable {
+  let text: String
+  let priority: Int
+  let page: Int
+}
+struct NoticeQueue {
+  private(set) var items = [Notice]()
+  mutating func insert(_ n: Notice) {
+    guard !items.contains(n), !n.text.isEmpty else { return }
+    let i = items.firstIndex { $0.priority < n.priority } ?? items.count
+    items.insert(n, at: i)
+    if items.count > 25 { items.removeLast() }
+  }
+  mutating func pop() -> Notice? { items.isEmpty ? nil : items.removeFirst() }
+}
+struct BatteryReading: Equatable {
+  let percent: Int
+  let charging: Bool
+  let plugged: Bool
+  var label: String { (charging ? "ϟ " : "") + "\(percent)%" }
+  init?(_ data: [String: Any]) {
+    guard data["Type"] as? String == "InternalBattery",
+      let current = data["Current Capacity"] as? Int, let capacity = data["Max Capacity"] as? Int,
+      capacity > 0, (0...capacity).contains(current)
+    else { return nil }
+    percent = Int((Double(current) * 100 / Double(capacity)).rounded())
+    charging = data["Is Charging"] as? Bool == true
+    plugged = charging || data["Power Source State"] as? String == "AC Power"
+  }
+  func change(from old: Self?) -> String? {
+    guard let old else { return nil }
+    if plugged != old.plugged { return plugged ? "Secteur" : "Batterie" }
+    if percent == 100 && old.percent < 100 { return "Chargé" }
+    if !plugged && old.percent > 20 && percent <= 20 { return "Batterie faible" }
+    return nil
+  }
+}
+struct EarbudCharge: Equatable {
+  let left: Int?, right: Int?, box: Int?
+  init?(_ fields: [String: Any]) {
+    func value(_ key: String) -> Int? {
+      guard let string = fields["device_batteryLevel" + key] as? String else { return nil }
+      let trim = string.trimmingCharacters(in: .whitespaces)
+      guard trim.hasSuffix("%"), let v = Int(trim.dropLast().trimmingCharacters(in: .whitespaces)),
+        (0...100).contains(v)
+      else { return nil }
+      return v
+    }
+    left = value("Left")
+    right = value("Right")
+    box = value("Case")
+    if left == nil && right == nil && box == nil { return nil }
+  }
+  var label: String {
+    [("G", left), ("D", right), ("Boîtier", box)].compactMap { k, v in v.map { "\(k) \($0) %" } }
+      .joined(separator: "   ")
+  }
+  static func parse(_ data: Data) -> [String: Self] {
+    guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let entries = root["SPBluetoothDataType"] as? [[String: Any]]
+    else { return [:] }
+    var result = [String: Self]()
+    for entry in entries {
+      for device in entry["device_connected"] as? [[String: [String: Any]]] ?? [] {
+        for (name, fields) in device { result[name] = Self(fields) }
+      }
+    }
+    return result
+  }
+}
+struct NotchGeometry {
+  let screen: CGRect, gap: CGFloat, top: CGFloat, width: CGFloat, depth: CGFloat
+  init(screen: CGRect, gap: CGFloat?, safe: CGFloat, width: CGFloat, depth: CGFloat) {
+    self.screen = screen
+    self.gap = gap.map { max(120, $0) } ?? 94
+    top = max(safe, 28)
+    self.width = min(screen.width, max(640, min(980, width)))
+    self.depth = min(screen.height - top, max(288, min(600, depth)))
+  }
+  func frame(_ open: Bool) -> CGRect {
+    let w = open ? width : min(screen.width, gap + 158)
+    let h = top + (open ? depth : 4)
+    return CGRect(x: screen.midX - w / 2, y: screen.maxY - h, width: w, height: h)
+  }
+}
+func agendaInterval(_ selected: Date, week: Bool, calendar: Calendar = .current) -> DateInterval {
+  let first = calendar.startOfDay(for: selected)
+  return DateInterval(
+    start: first, end: calendar.date(byAdding: .day, value: week ? 7 : 1, to: first)!)
+}
+func overlaps(_ start: Date, _ end: Date, _ interval: DateInterval) -> Bool {
+  start < interval.end && (end > interval.start || start == end && start >= interval.start)
+}
+func allowedClipboard(_ types: [String]) -> Bool {
+  let blocked = [
+    "concealed", "transient", "1password", "autogenerated", "password",
+    "org.nspasteboard.sensitive",
+  ]
+  return !types.contains { type in blocked.contains { type.lowercased().contains($0) } }
+}
+func agentActivity(_ data: Data, agent: String) -> (id: String, text: String)? {
+  guard ["Codex", "Claude"].contains(agent), data.count <= 65536,
+    let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+    let event = object["hook_event_name"] as? String,
+    let session = object["session_id"] as? String, !session.isEmpty,
+    let status = [
+      "SessionStart": "Ouvert", "UserPromptSubmit": "En cours", "PreToolUse": "Outil en cours",
+      "Stop": "Terminé", "SessionEnd": "Fermé",
+    ][event]
+  else { return nil }
+  let id = String(session.filter { $0.isHexDigit || $0.isNumber }.suffix(8))
+  guard !id.isEmpty else { return nil }
+  return (agent + " · " + id, status)
 }

@@ -9,7 +9,7 @@
 <key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
-<key>NSCalendarsFullAccessUsageDescription</key><string>Afficher les événements de vos calendriers et leurs liens de réunion dans Titt.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Afficher vos calendriers et créer, modifier ou supprimer les événements que vous choisissez.</string>
 <key>NSCameraUsageDescription</key><string>Afficher le miroir à la demande, sans enregistrement.</string>
 <key>NSAppleEventsUsageDescription</key><string>Afficher le morceau en cours dans le lecteur choisi.</string>
 <key>NSMicrophoneUsageDescription</key><string>Faire avancer le prompteur quand vous parlez, sans conserver le son.</string>

@@ -177,29 +177,7 @@ struct Root: View {
     case 12: AgentSetup()
     case 2: agenda
     case 3: Tray(m: m)
-    case 4:
-      HStack {
-        VStack(spacing: 9) {
-          Text(m.cycle.active ? m.cycle.name : "Minuteur").foregroundStyle(.secondary)
-          Text(m.finished ? "Terminé" : m.clock.label).font(
-            .system(size: 36, weight: .semibold, design: .rounded)
-          ).monospacedDigit().foregroundStyle(accent)
-          HStack {
-            Button(m.clock.end == nil ? "Démarrer" : "Pause") { toggleTimer() }
-            Button("Réinitialiser") { m.reset() }
-          }
-          HStack {
-            ForEach([5, 15, 25, 50], id: \.self) { n in
-              Button("\(n) min") {
-                m.reset()
-                m.start(n * 60)
-              }
-            }
-          }.controlSize(.small)
-          Button("Pomodoro · 4 cycles") { m.pomodoro() }
-        }.tile()
-        Tasks(m: m)
-      }
+    case 4: FocusView(m: m, toggle: toggleTimer)
     case 5:
       HStack {
         VStack(alignment: .leading) {
@@ -277,69 +255,7 @@ struct Root: View {
     }
   }
   var music: some View { MusicCard(media: media, compact: true) { m.page = 1 } }
-  @ViewState var eventDay = -1
-  var displayed: [EKEvent] {
-    guard m.page == 2, eventDay >= 0,
-      let day = Calendar.current.date(byAdding: .day, value: eventDay, to: Date()),
-      let range = Calendar.current.dateInterval(of: .day, for: day)
-    else { return m.events }
-    return m.events.filter { $0.startDate < range.end && $0.endDate > range.start }
-  }
-  var agenda: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Text(
-          Date().formatted(
-            .dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR")))
-        ).bold().foregroundStyle(accent)
-        Spacer()
-        if m.page == 2 {
-          Picker("", selection: $eventDay) {
-            Text("7 jours").tag(-1)
-            ForEach(0..<7, id: \.self) { n in
-              let date = Calendar.current.date(byAdding: .day, value: n, to: Date()) ?? Date()
-              Text(
-                date.formatted(
-                  .dateTime.weekday(.abbreviated).day().locale(Locale(identifier: "fr_FR")))
-              ).tag(n)
-            }
-          }.labelsHidden().fixedSize()
-          icon("arrow.clockwise", "Actualiser") { m.reload() }
-        }
-        icon("arrow.up.right", "Calendrier") { NSWorkspace.shared.open(URL(string: "ical://")!) }
-      }
-      if EKEventStore.authorizationStatus(for: .event) != .fullAccess {
-        Button(m.agenda) { m.connect() }
-        Text("Comptes configurés dans Calendrier sur ce Mac.").foregroundStyle(.secondary)
-      } else if displayed.isEmpty {
-        Text(m.page == 2 && eventDay >= 0 ? "Aucun événement ce jour" : m.agenda)
-      } else {
-        ScrollView {
-          VStack(spacing: 10) {
-            ForEach(Array(displayed.enumerated()), id: \.offset) { _, e in
-              HStack {
-                Capsule().fill(Color(nsColor: e.calendar.color)).frame(width: 3, height: 32)
-                VStack(alignment: .leading) {
-                  Text(e.title ?? "Événement").bold().lineLimit(1)
-                  Text(
-                    e.startDate.formatted(
-                      date: .abbreviated, time: e.isAllDay ? .omitted : .shortened)
-                  ).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if let u = meeting(
-                  [e.url?.absoluteString, e.notes, e.location].compactMap { $0 }.joined(
-                    separator: " "))
-                {
-                  Link("Rejoindre", destination: u)
-                }
-              }
-            }
-          }
-        }
-      }
-    }.tile()
-  }
+  var agenda: some View { AgendaView(m: m, compact: m.page != 2) }
   func widgetPicker(_ label: String, _ value: Binding<Int>) -> some View {
     Picker(label, selection: value) {
       ForEach(1...5, id: \.self) { i in
@@ -421,6 +337,19 @@ struct Tasks: View {
   @ViewState var draft = ""
   var body: some View {
     VStack {
+      HStack {
+        Text("À faire").bold()
+        Spacer()
+        Menu("Terminées (\(m.completed.count))") {
+          ForEach(Array(m.completed.enumerated()), id: \.offset) { i, item in
+            Button("Rétablir · " + item) {
+              if m.completed.indices.contains(i) { m.tasks.append(m.completed.remove(at: i)) }
+            }
+          }
+          Divider()
+          Button("Effacer l’historique") { m.completed = [] }
+        }.fixedSize().disabled(m.completed.isEmpty)
+      }
       TextField("Nouvelle tâche ↵", text: $draft).textFieldStyle(.plain).padding(7).background(
         .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8)
       ).onSubmit {
@@ -432,9 +361,19 @@ struct Tasks: View {
       ScrollView {
         ForEach(Array(m.tasks.enumerated()), id: \.offset) { i, t in
           HStack {
-            icon("circle", "Terminer") { if m.tasks.indices.contains(i) { m.tasks.remove(at: i) } }
-            Text(t)
+            icon("circle", "Terminer") {
+              if m.tasks.indices.contains(i) { m.completed.insert(m.tasks.remove(at: i), at: 0) }
+            }
+            Text(t).lineLimit(3)
             Spacer()
+            if i > 0 {
+              icon("arrow.up.to.line", "En priorité") {
+                if m.tasks.indices.contains(i) {
+                  let t = m.tasks.remove(at: i)
+                  m.tasks.insert(t, at: 0)
+                }
+              }
+            }
           }
         }
       }
