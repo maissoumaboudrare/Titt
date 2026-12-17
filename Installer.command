@@ -7,8 +7,8 @@ if [[ -e "$target" ]]; then
  exit 1
 fi
 if [[ ! -d Titt.app ]]; then
- ./test.sh
- ./build.sh
+ bash test.sh
+ bash build.sh
  sourceApp=build/Titt.app
 else
  sourceApp=Titt.app
