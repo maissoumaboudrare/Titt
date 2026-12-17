@@ -47,4 +47,36 @@ eq(act('read'),null)
 context.location.protocol='https:'
 context.location.hostname='www.deezer.com.invalid'
 for(const action of ['read','toggle','playlists','playlist:1'])eq(act(action),null)
+context.location.hostname='www.deezer.com'
+context.location.username='someone'
+eq(act('read'),null)
+context.location.username=''
+eq(act('probe'),'inactive')
+audio.paused=false
+eq(act('probe'),'active')
+doc.querySelectorAll=()=>[]
+doc.querySelector=()=>null
+eq(act('probe'),'unknown')
+eq(act('library'),'unavailable')
+eq(act('start:2'),'changed')
+eq(act('shuffle'),'unavailable')
+eq(act('repeat'),'unavailable')
+const timeLabel={textContent:'00:53'}, totalLabel={textContent:'01:04:06'}
+const footer={
+  querySelector(q) {
+    if(q.includes('slider-counter-current'))return timeLabel
+    if(q.includes('slider-counter-max'))return totalLabel
+    return null
+  }
+}
+doc.querySelector=q=>q.includes('player-bottom')?footer:null
+eq(read().duration,3846);eq(read().elapsed,53);eq(read().seekable,false)
+totalLabel.textContent='06:73';eq(read().duration,null);eq(read().elapsed,null)
+totalLabel.textContent='1:00';timeLabel.textContent='1:01';eq(read().elapsed,null)
+context.navigator.mediaSession={metadata:{title:'Nouvelle chanson'}}
+eq(act('next',first.key),'changed')
+eq(act('entry:99:2',read().key),'changed')
+eq(act('seek:1',read().key),'unavailable')
+eq(act('volume:0.5'),'unavailable')
+eq(read().favorite,null);eq(read().shuffled,null);eq(read().repeating,null)
 console.log(checks+' Deezer fixture checks passed')

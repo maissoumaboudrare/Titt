@@ -42,27 +42,50 @@ enum Player: String, CaseIterable {
       self == .chrome
       ? "execute candidate javascript pageCode"
       : "do JavaScript pageCode in candidate"
+    let probe = execute.replacingOccurrences(of: "candidate", with: "probeTab")
+      .replacingOccurrences(of: "pageCode", with: "probeCode")
     let titleProperty = self == .chrome ? "title" : "name"
     return """
       on run argv
         set pageCode to item 1 of argv
         set queryOnly to (item 2 of argv is "read")
+        set probeCode to ""
+        if (count argv) > 2 then set probeCode to item 3 of argv
         tell application id "\(id!)"
           with timeout of 5 seconds
-            set candidate to missing value
+            set matchesList to {}
             repeat with browserWindow in windows
               repeat with tabIndex from 1 to count tabs of browserWindow
                 set browserTab to tab tabIndex of browserWindow
                 set addressText to URL of browserTab
                 considering case
                   if addressText is not missing value and (addressText starts with "https://www.deezer.com/" or addressText starts with "https://deezer.com/") then
-                    if candidate is not missing value then return "TITT:multiple"
-                    set candidate to browserTab
+                    set end of matchesList to browserTab
                   end if
                 end considering
               end repeat
             end repeat
-            if candidate is missing value then return "TITT:no-tab"
+            if (count matchesList) is 0 then return "TITT:no-tab"
+            set candidate to item 1 of matchesList
+            if (count matchesList) > 1 then
+              if probeCode is "" then return "TITT:multiple"
+              set candidate to missing value
+              repeat with tabRef in matchesList
+                set probeTab to contents of tabRef
+                try
+                  set probeResult to \(probe)
+                  if probeResult is "active" then
+                    if candidate is not missing value then return "TITT:multiple"
+                    set candidate to probeTab
+                  else if probeResult is not "inactive" then
+                    return "TITT:multiple"
+                  end if
+                on error
+                  return "TITT:multiple"
+                end try
+              end repeat
+              if candidate is missing value then return "TITT:multiple"
+            end if
             if pageCode is not "" then
               try
                 set pageResult to \(execute)
@@ -81,16 +104,24 @@ enum Player: String, CaseIterable {
   }
 
   var nativeSnapshotScript: String {
-    """
-    tell application id "\(id!)"
-      with timeout of 5 seconds
-        if player state is stopped then return ""
-        set currentSong to current track
-        set isPlaying to (player state is playing)
-        return (name of currentSong) & ASCII character 31 & (artist of currentSong) & ASCII character 31 & (album of currentSong) & ASCII character 31 & (player position as integer) & ASCII character 31 & (duration of currentSong as integer) & ASCII character 31 & (sound volume as integer) & ASCII character 31 & (isPlaying as text)
-      end timeout
-    end tell
-    """
+    let modes =
+      self == .music
+      ? "(shuffle enabled as text) & ASCII character 31 & ((song repeat is not off) as text)"
+      : "(shuffling as text) & ASCII character 31 & (repeating as text)"
+    return """
+      tell application id "\(id!)"
+        with timeout of 5 seconds
+          if player state is stopped then return ""
+          set currentSong to current track
+          set isPlaying to (player state is playing)
+          set modeInfo to ""
+          try
+            set modeInfo to ASCII character 31 & \(modes)
+          end try
+          return (name of currentSong) & ASCII character 31 & (artist of currentSong) & ASCII character 31 & (album of currentSong) & ASCII character 31 & (player position as integer) & ASCII character 31 & (duration of currentSong as integer) & ASCII character 31 & (sound volume as integer) & ASCII character 31 & (isPlaying as text) & modeInfo
+        end timeout
+      end tell
+      """
   }
 }
 
@@ -104,6 +135,11 @@ private func mediaKey(_ key: Int) {
   }
 }
 
+struct QueueEntry: Decodable, Equatable {
+  let name: String
+  let artist: String
+  let token: String?
+}
 struct Playback: Decodable, Equatable {
   var title = ""
   var artist = ""
@@ -124,6 +160,14 @@ struct Playback: Decodable, Equatable {
   var lyrics = false
   var queue = false
   var favorite: Bool?
+  var shuffle = false
+  var shuffled: Bool?
+  var repeatAvailable = false
+  var repeating: Bool?
+  var previousLine = ""
+  var nextLine = ""
+  var entries = [QueueEntry]()
+  var playablePlaylist: String?
 
   var artworkURL: URL? {
     guard let url = URL(string: artwork), url.scheme == "https",
@@ -149,6 +193,9 @@ struct Playback: Decodable, Equatable {
 
 enum PlaybackAction {
   case toggle, previous, next, lyrics, queue, favorite
+  case shuffle, repeatMode
+  case entry(String)
+  case start(String)
   case seek(Double)
   case volume(Double)
 
@@ -160,13 +207,31 @@ enum PlaybackAction {
     case .lyrics: return "lyrics"
     case .queue: return "queue"
     case .favorite: return "favorite"
+    case .shuffle: return "shuffle"
+    case .repeatMode: return "repeat"
+    case .entry(let token): return "entry:" + token
+    case .start(let id): return "start:" + id
     case .seek(let value): return "seek:\(value)"
     case .volume(let value): return "volume:\(value)"
     }
   }
 
-  var nativeCommand: String? {
+  func nativeCommand(for player: Player) -> String? {
     switch self {
+    case .shuffle:
+      return player == .music
+        ? "set shuffle enabled to not (shuffle enabled)" : "set shuffling to not (shuffling)"
+    case .repeatMode:
+      if player == .spotify { return "set repeating to not (repeating)" }
+      return """
+        if song repeat is off then
+          set song repeat to all
+        else if song repeat is all then
+          set song repeat to one
+        else
+          set song repeat to off
+        end if
+        """
     case .toggle: return "playpause"
     case .previous: return "previous track"
     case .next: return "next track"
@@ -207,7 +272,7 @@ func runAppleScript(
       process.waitUntilExit()
       timeout.cancel()
       response =
-        process.terminationStatus == 0 && output.count <= 64 * 1024
+        process.terminationStatus == 0 && output.count <= 2 * 1024 * 1024
         ? String(decoding: output, as: UTF8.self).trimmingCharacters(in: .newlines) : nil
     } catch { response = nil }
     DispatchQueue.main.async { completion(response) }
@@ -249,6 +314,15 @@ final class Media: ObservableObject {
   }
 
   var adjusting = false
+  private(set) var sampledAt = Date.distantPast
+  func position(at date: Date) -> Double? {
+    guard let elapsed = playback.elapsed, let duration = playback.duration else { return nil }
+    let delta = playback.playing == true ? max(0, min(7, date.timeIntervalSince(sampledAt))) : 0
+    return min(duration, elapsed + delta)
+  }
+  #if DEBUG
+    func simulate(_ snapshot: Playback) { publish(snapshot, "") }
+  #endif
   private var busy = false
   private var commandInFlight = false
   private var generation = 0
@@ -286,6 +360,7 @@ final class Media: ObservableObject {
   private func publish(_ value: Playback = Playback(), _ message: String) {
     var checked = value
     checked.sanitize()
+    sampledAt = Date()
     if playback != checked { playback = checked }
     if hint != message { hint = message }
   }
@@ -413,7 +488,9 @@ final class Media: ObservableObject {
       deezer.evaluate(DeezerPage.script(), completion: finish)
     } else if player.web {
       let script = browserDetails && !browserScriptBlocked ? DeezerPage.script() : ""
-      runAppleScript(player.browserScript, [script, "read"], completion: finish)
+      runAppleScript(
+        player.browserScript, [script, "read", script.isEmpty ? "" : DeezerPage.script("probe")],
+        completion: finish)
     } else {
       runAppleScript(player.nativeSnapshotScript, completion: finish)
     }
@@ -433,7 +510,7 @@ final class Media: ObservableObject {
     case "TITT:no-tab":
       publish("Ouvre un onglet Deezer dans le navigateur sélectionné.")
     case "TITT:multiple":
-      publish("Garde un seul onglet Deezer dans ce navigateur.")
+      publish("Plusieurs onglets Deezer. Laisse un seul lecteur actif ou ferme les doublons.")
     case "TITT:blocked", "TITT:title":
       if message == "TITT:blocked" { browserScriptBlocked = true }
       let rawTitle = String(result.dropFirst(message.count + 1).prefix(512))
@@ -458,7 +535,7 @@ final class Media: ObservableObject {
       return
     }
     let values = result.components(separatedBy: "\u{1f}")
-    guard values.count == 7 else {
+    guard values.count == 7 || values.count == 9 else {
       publish("Lance un morceau.", nativeControls: true)
       return
     }
@@ -468,7 +545,9 @@ final class Media: ObservableObject {
         title: String(values[0].prefix(512)), artist: String(values[1].prefix(512)),
         album: String(values[2].prefix(512)), playing: values[6] == "true",
         elapsed: Double(values[3]), duration: duration, volume: Double(values[5]).map { $0 / 100 },
-        seekable: true, previous: true, next: true, toggle: true
+        seekable: true, previous: true, next: true, toggle: true,
+        shuffle: values.count == 9, shuffled: values.count == 9 ? values[7] == "true" : nil,
+        repeatAvailable: values.count == 9, repeating: values.count == 9 ? values[8] == "true" : nil
       ), "")
   }
 
@@ -488,6 +567,11 @@ final class Media: ObservableObject {
     case .lyrics: return playback.lyrics
     case .queue: return playback.queue
     case .favorite: return playback.favorite != nil
+    case .shuffle: return playback.shuffle
+    case .repeatMode: return playback.repeatAvailable
+    case .entry(let token):
+      return playback.key != nil && playback.entries.contains { $0.token == token }
+    case .start(let id): return playback.playablePlaylist == id
     case .seek(let value):
       return playback.seekable && value.isFinite && value >= 0 && value <= (playback.duration ?? 0)
     case .volume(let value):
@@ -528,9 +612,10 @@ final class Media: ObservableObject {
       if player == .integrated {
         deezer.evaluate(script, completion: finish)
       } else {
-        runAppleScript(player.browserScript, [script, "control"], completion: finish)
+        runAppleScript(
+          player.browserScript, [script, "control", DeezerPage.script("probe")], completion: finish)
       }
-    } else if let id = player.id, let command = action.nativeCommand,
+    } else if let id = player.id, let command = action.nativeCommand(for: player),
       !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
     {
       runAppleScript(
@@ -553,6 +638,39 @@ final class Media: ObservableObject {
 }
 
 extension Media {
+  func library(_ receive: @escaping (String) -> Void) {
+    let player = source
+    guard enabled, player == .integrated || (player.web && browserDetails) else {
+      receive("Utilise le suivi avancé ou le lecteur intégré.")
+      return
+    }
+    let done: (String?) -> Void = { [weak self] value in
+      guard let self, self.source == player, self.enabled else { return }
+      receive(
+        value == "ok"
+          ? "Bibliothèque ouverte. Charge tes listes, puis clique sur Importer."
+          : "Ouvre tes playlists dans Deezer puis clique sur Importer.")
+      if value == "ok" { self.revealPlayer() }
+    }
+    let script = DeezerPage.script("library")
+    if player.web {
+      runAppleScript(
+        player.browserScript, [script, "control", DeezerPage.script("probe")], completion: done)
+    } else {
+      deezer.evaluate(script, completion: done)
+    }
+  }
+  func revealPlayer() {
+    if source == .integrated {
+      deezer.open()
+    } else if let id = source.id,
+      let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first
+    {
+      app.activate()
+    } else {
+      launch()
+    }
+  }
   func importPlaylists(_ receive: @escaping ([PlaylistEntry], String) -> Void) {
     let player = source
     guard enabled, player == .integrated || (player.web && browserDetails) else {
@@ -574,7 +692,8 @@ extension Media {
     }
     if player.web {
       runAppleScript(
-        player.browserScript, [DeezerPage.script("playlists"), "control"], completion: finish)
+        player.browserScript,
+        [DeezerPage.script("playlists"), "control", DeezerPage.script("probe")], completion: finish)
     } else {
       deezer.evaluate(DeezerPage.script("playlists"), completion: finish)
     }
@@ -588,8 +707,10 @@ extension Media {
     {
       // Reuse the current Deezer tab when possible to avoid ambiguous controls.
       if browserDetails && enabled {
-        runAppleScript(source.browserScript, [DeezerPage.script("playlist:" + item.id), "control"])
-        { [weak self] result in
+        runAppleScript(
+          source.browserScript,
+          [DeezerPage.script("playlist:" + item.id), "control", DeezerPage.script("probe")]
+        ) { [weak self] result in
           if result == "ok" {
             NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.activate()
           } else if result == "TITT:no-tab" {
