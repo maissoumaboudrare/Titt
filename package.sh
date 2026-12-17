@@ -11,13 +11,14 @@ folder="Titt-$version-arm64"
 out="$(mktemp -d "$PWD/build/distribution.XXXXXX")"
 release="$out/$folder"
 mkdir -p "$release"
-ditto --noextattr --noqtn "$app" "$release/Titt.app"
-cp Installer.command README.md LICENSE CHANGELOG.md "$release/"
-cp -R docs "$release/"
+# Assemble only tracked documentation and the signed bundle, without Finder metadata.
+git archive --format=tar HEAD Installer.command README.md LICENSE CHANGELOG.md docs | tar -xf - -C "$release"
+(cd build && zip -q -X -r "$out/bundle.zip" Titt.app)
+unzip -q "$out/bundle.zip" -d "$release"
 codesign --verify --strict "$release/Titt.app"
 git archive --prefix=Titt/ -o "$out/Titt-Sources-$version.zip" HEAD
 cd "$out"
-ditto -c -k --noextattr --noqtn --keepParent "$folder" "$folder.zip"
+zip -q -X -r "$folder.zip" "$folder"
 unzip -tq "$folder.zip"
 unzip -tq "Titt-Sources-$version.zip"
 ditto -x -k "$folder.zip" extracted
