@@ -19,6 +19,42 @@ func battery() -> String {
 final class Model: ObservableObject {
   let store = EKEventStore()
   let media = Media()
+  let activity = Activity()
+  let shell = Shell()
+  @Published var cycle = FocusCycle()
+  init() {
+    if let data = prefs.data(forKey: "timerSession"),
+      let stored = try? JSONDecoder().decode(SessionState.self, from: data)
+    {
+      clock = stored.clock
+      cycle = stored.cycle
+      advance(Date())
+    }
+  }
+  func persist() {
+    if let data = try? JSONEncoder().encode(SessionState(clock: clock, cycle: cycle)) {
+      prefs.set(data, forKey: "timerSession")
+    }
+  }
+  func reset() {
+    clock = ClockState()
+    cycle = FocusCycle()
+    finished = false
+    persist()
+  }
+  func pomodoro() {
+    cycle = FocusCycle(active: true)
+    start(cycle.duration)
+  }
+  func advance(_ now: Date) {
+    guard let deadline = clock.end else { return }
+    if clock.tick(now) {
+      if cycle.active { cycle.next(after: deadline, now: now, clock: &clock) }
+      finished = !cycle.active
+      NSSound(named: "Glass")?.play()
+      persist()
+    }
+  }
   @Published var expanded = false
   @Published var pinned = false
   @Published var page = 0
@@ -47,20 +83,18 @@ final class Model: ObservableObject {
   func start(_ n: Int) {
     finished = false
     clock.start(n)
+    persist()
   }
   func tick() {
     ticks += 1
-    if clock.end != nil {
-      if clock.tick(Date()) {
-        finished = true
-        NSSound(named: "Glass")?.play()
-      }
-    }
-    if ticks % 4 == 0 && media.enabled { media.refresh() }
+    advance(Date())
+    if ticks % 5 == 1 { activity.update() }
+    if media.enabled && (ticks % 4 == 0 || media.source == .integrated) { media.refresh() }
     if ticks % 60 == 0 {
       charge = battery()
       reload()
     }
+    guard prefs.bool(forKey: "clips") else { return }
     let pb = NSPasteboard.general
     if prefs.bool(forKey: "clips"), lastCopy != pb.changeCount {
       lastCopy = pb.changeCount

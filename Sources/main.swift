@@ -10,7 +10,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
   let m = Model()
   var panel: Panel!
   var button: NSStatusItem!
-  var pending: DispatchWorkItem?
+
+  func applicationWillTerminate(_ note: Notification) {
+    m.shell.stop()
+    m.persist()
+  }
   func applicationDidFinishLaunching(_ note: Notification) {
     panel = Panel(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -26,7 +30,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
     ]
     panel.hide = { [weak self] in self?.m.show(false) }
     m.resize = { [weak self] in self?.layout() }
-    let host = NSHostingView(rootView: Root(m: m, media: m.media).preferredColorScheme(.dark))
+    let host = NSHostingView(
+      rootView: Root(m: m, media: m.media, activity: m.activity).preferredColorScheme(.dark))
     host.sizingOptions = []
     panel.contentView = host
     button = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -54,6 +59,20 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
     layout()
     panel.orderFrontRegardless()
+    if CommandLine.arguments.contains("--verify-launch") {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        guard let screen = self.panel.screen, self.panel.isVisible else { exit(12) }
+        self.m.show(true)
+        self.panel.contentView?.layoutSubtreeIfNeeded()
+        guard abs(self.panel.frame.maxY - screen.frame.maxY) < 2, self.panel.frame.width == 592
+        else { exit(13) }
+        self.m.show(false)
+        guard self.panel.frame.width < 592 else { exit(14) }
+        print("Titt · démarrage et géométrie validés")
+        exit(0)
+      }
+      return
+    }
     m.reload()
     m.media.refresh()
     Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.m.tick() }
@@ -65,6 +84,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
       self.m.show(false)
     }
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+      if e.window === self?.panel && self?.panel.firstResponder is NSTextView {
+        self?.m.pinned = true
+      }
       if e.keyCode == 53 {
         self?.m.show(false)
         return nil
@@ -80,7 +102,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
   }
   @objc func layout() {
-    guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main
+    let preferred = prefs.string(forKey: "display") ?? ""
+    guard
+      let screen = NSScreen.screens.first(where: { $0.localizedName == preferred }) ?? NSScreen
+        .screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main
     else { return }
     m.top = max(28, screen.safeAreaInsets.top)
     if let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
@@ -106,15 +131,47 @@ final class Delegate: NSObject, NSApplicationDelegate {
   }
   @objc func quit() { NSApp.terminate(nil) }
 }
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--permission" {
+  handleHook(CommandLine.arguments[2])
+}
+#if !DEBUG
+  if CGSessionCopyCurrentDictionary() == nil {
+    fputs("Titt nécessite une session graphique macOS active.\n", stderr)
+    exit(11)
+  }
+#endif
 let app = NSApplication.shared
 #if DEBUG
   if CommandLine.arguments.contains("--smoke") {
     let model = Model()
+    let checkDB = URL(fileURLWithPath: "build/example.sqlite")
+    if FileManager.default.fileExists(atPath: checkDB.path) {
+      let messages = try readMessages(checkDB)
+      precondition(messages.count == 1 && messages[0].body == "bonjour")
+      print("Messages fixture OK")
+    }
+    model.shell.draft = "printf 'test-%d' 42"
+    model.shell.run()
+    let limit = Date().addingTimeInterval(6)
+    while model.shell.process != nil && Date() < limit {
+      RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+    }
+    precondition(model.shell.text.contains("test-42") && model.shell.process == nil)
+    model.shell.text = "Saisis une commande zsh. Entrée pour lancer."
+    print("Shell OK")
+    for n in 0..<100 {
+      model.show(true)
+      model.page = n % labels.count
+      model.show(false)
+      precondition(!model.expanded && !model.pinned)
+    }
+    print("100 model transitions OK")
     model.expanded = true
     for page in labels.indices {
       model.page = page
       let host = NSHostingView(
-        rootView: Root(m: model, media: model.media).preferredColorScheme(.dark))
+        rootView: Root(m: model, media: model.media, activity: model.activity).preferredColorScheme(
+          .dark))
       host.appearance = NSAppearance(named: .darkAqua)
       host.frame = NSRect(x: 0, y: 0, width: 592, height: 302)
       host.layoutSubtreeIfNeeded()

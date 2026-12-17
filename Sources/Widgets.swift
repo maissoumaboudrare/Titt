@@ -125,6 +125,7 @@ struct Tray: View {
   }
 }
 struct Prompter: View {
+  @StateObject private var voice = Voice()
   @AppStorage("script") var script = ""
   @AppStorage("speed") var speed = 25.0
   @ViewState var playing = false
@@ -151,7 +152,7 @@ struct Prompter: View {
             .offset(y: 24 - offset)
         }.clipped().onReceive(Timer.publish(every: 1 / 30, on: .main, in: .common).autoconnect()) {
           _ in
-          if playing {
+          if playing && voice.moving {
             offset += speed / 30
             if offset > height + 24 {
               playing = false
@@ -167,17 +168,21 @@ struct Prompter: View {
         }.disabled(script.isEmpty)
         if !editing {
           Button("Modifier") {
+            voice.stop()
             editing = true
             playing = false
             offset = 0
           }
           Button("Début") { offset = 0 }
+          Button(voice.listening ? "Micro actif" : voice.error.isEmpty ? "Voix" : voice.error) {
+            if voice.listening { voice.stop() } else { voice.start() }
+          }
         }
         Spacer()
         Text("Vitesse")
         Slider(value: $speed, in: 6...85).frame(width: 130)
       }
-    }.tile()
+    }.tile().onDisappear { voice.stop() }
   }
 }
 final class CameraView: NSView {

@@ -7,10 +7,12 @@ typealias ViewState<T> = SwiftUI.State<T>
 
 let labels = [
   "Accueil", "Musique", "Agenda", "Fichiers", "Focus", "Notes", "Prompteur", "Miroir", "Réglages",
+  "Activités", "Terminal", "Messages", "Agents",
 ]
 let symbols = [
   "square.grid.2x2.fill", "music.note", "calendar", "tray.fill", "timer", "note.text",
-  "text.alignleft", "camera.fill", "slider.horizontal.3",
+  "text.alignleft", "camera.fill", "slider.horizontal.3", "bolt.fill", "terminal", "message.fill",
+  "sparkles",
 ]
 let colors: [Color] = [Color(red: 0.44, green: 0.94, blue: 0.79), .orange, .pink, .cyan, .purple]
 func icon(_ name: String, _ help: String, _ action: @escaping () -> Void) -> some View {
@@ -27,6 +29,25 @@ extension View {
 struct Root: View {
   @ObservedObject var m: Model
   @ObservedObject var media: Media
+  @ObservedObject var activity: Activity
+  @AppStorage("display") var display = ""
+  @AppStorage("order") var order = ""
+  @AppStorage("left") var left = 1
+  @AppStorage("right") var right = 2
+
+  @ViewState var dragging: Int?
+  var arranged: [Int] { tabOrder(order, count: labels.count) }
+  func hiddenTab(_ i: Int) -> Bool { hidden.split(separator: ",").contains(Substring(String(i))) }
+  func rearrange(_ target: Int) {
+    guard let i = dragging, let src = arranged.firstIndex(of: i),
+      let dst = arranged.firstIndex(of: target), i != target
+    else { return }
+    var list = arranged
+    list.remove(at: src)
+    list.insert(i, at: dst)
+    order = list.map(String.init).joined(separator: ",")
+    dragging = nil
+  }
   @ViewState private var pending: DispatchWorkItem?
   @ViewState private var drop = false
   @AppStorage("hover") var hover = true
@@ -46,7 +67,9 @@ struct Root: View {
           Spacer()
         } else {
           Group {
-            if media.track.isEmpty {
+            if !activity.flash.isEmpty {
+              Text(activity.flash).font(.caption2).lineLimit(1).help(activity.flash)
+            } else if media.track.isEmpty {
               Image(systemName: "eye.fill")
             } else {
               Text(media.track).lineLimit(1).font(.caption.bold()).help(media.track)
@@ -71,17 +94,28 @@ struct Root: View {
         }
       if m.expanded {
         HStack(spacing: 4) {
-          ForEach(labels.indices, id: \.self) { i in
-            if !hidden.contains(String(i)) || i == 8 || i == 0 {
-              icon(symbols[i], labels[i]) { m.page = i }.frame(width: 34, height: 30).background(
+          ForEach(arranged, id: \.self) { i in
+            if !hiddenTab(i) || i == 8 || i == 0 {
+              icon(symbols[i], labels[i]) { m.page = i }.frame(width: 30, height: 30).background(
                 m.page == i ? accent : .clear, in: Capsule()
               ).foregroundStyle(m.page == i ? Color.black : Color.white.opacity(0.75))
+                .onDrag {
+                  dragging = i
+                  return NSItemProvider(object: ("Titt-tab-" + String(i)) as NSString)
+                }
+                .onDrop(of: [UTType.text], isTargeted: nil) { _ in
+                  guard dragging != nil else { return false }
+                  rearrange(i)
+                  return true
+                }
             }
           }
           Spacer()
           Text(labels[m.page]).bold().foregroundStyle(accent)
         }.padding(.horizontal, 18).padding(.bottom, 10)
-        content.id(m.page).padding(.horizontal, 14).padding(.bottom, 14).frame(height: 224)
+        content.id(m.page).onDisappear { media.adjusting = false }.padding(.horizontal, 14).padding(
+          .bottom, 14
+        ).frame(height: 224)
       }
     }.font(.system(size: 13, design: .rounded)).foregroundStyle(.white).tint(accent)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -133,52 +167,74 @@ struct Root: View {
     switch m.page {
     case 0:
       HStack(spacing: 10) {
-        VStack(spacing: 8) {
-          music
-          HStack {
-            Image(systemName: "timer")
-            Text(m.clock.label).monospacedDigit()
-            Spacer()
-            Button(m.clock.end == nil ? "Démarrer" : "Pause") { toggleTimer() }
-            icon("arrow.up.right", "Focus") { m.page = 4 }
-          }.padding(.horizontal, 12).frame(height: 46).background(
-            .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 15))
-        }
-        agenda
+        homeWidget(left)
+        homeWidget(right)
       }
     case 1:
       HStack {
         music
-        VStack(alignment: .leading, spacing: 10) {
-          Text("Source").bold()
-          Picker("", selection: $media.source) {
-            ForEach(Player.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-          }.labelsHidden()
+        VStack(alignment: .leading, spacing: 9) {
+          HStack {
+            Picker("", selection: $media.source) {
+              ForEach(Player.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.labelsHidden()
+            icon("arrow.up.right", "Ouvrir") { media.launch() }
+          }
           Toggle("Suivre le titre", isOn: $media.enabled)
-          Text(
-            "Les commandes pilotent le lecteur actif de macOS. Pour Deezer, le titre vient de l’onglet."
-          ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          if media.source.web {
+            Text("Titre de l’onglet · commandes du lecteur actif de macOS").foregroundStyle(
+              .secondary
+            ).fixedSize(horizontal: false, vertical: true)
+          } else if media.source == .integrated {
+            HStack {
+              Button("Paroles") { media.deezer.command("lyrics") }
+              Button("Fermer") {
+                media.deezer.stop()
+                media.clear()
+                media.hint = "Ouvre Deezer"
+              }
+            }
+          }
+          if media.volume >= 0 {
+            HStack {
+              Image(systemName: "speaker.wave.2")
+              Slider(
+                value: $media.volume, in: 0...1,
+                onEditingChanged: {
+                  media.adjusting = $0
+                  if !$0 { media.setVolume(media.volume) }
+                })
+            }
+          }
           OutputPicker()
         }.tile()
       }
+    case 9: Activities(activity: activity)
+    case 10: Console(shell: m.shell)
+    case 11: Conversations()
+    case 12: AgentSetup()
     case 2: agenda
     case 3: Tray(m: m)
     case 4:
       HStack {
-        VStack(spacing: 14) {
+        VStack(spacing: 9) {
+          Text(m.cycle.active ? m.cycle.name : "Minuteur").foregroundStyle(.secondary)
           Text(m.finished ? "Terminé" : m.clock.label).font(
-            .system(size: 42, weight: .semibold, design: .rounded)
+            .system(size: 36, weight: .semibold, design: .rounded)
           ).monospacedDigit().foregroundStyle(accent)
           HStack {
             Button(m.clock.end == nil ? "Démarrer" : "Pause") { toggleTimer() }
-            Button("Réinitialiser") {
-              m.clock = ClockState()
-              m.finished = false
-            }
+            Button("Réinitialiser") { m.reset() }
           }
           HStack {
-            ForEach([5, 15, 25, 50], id: \.self) { n in Button("\(n) min") { m.start(n * 60) } }
+            ForEach([5, 15, 25, 50], id: \.self) { n in
+              Button("\(n) min") {
+                m.reset()
+                m.start(n * 60)
+              }
+            }
           }.controlSize(.small)
+          Button("Pomodoro · 4 cycles") { m.pomodoro() }
         }.tile()
         Tasks(m: m)
       }
@@ -215,20 +271,64 @@ struct Root: View {
     default: settings
     }
   }
+  @ViewBuilder func homeWidget(_ index: Int) -> some View {
+    switch index {
+    case 2: agenda
+    case 3: Tasks(m: m)
+    case 4:
+      VStack(alignment: .leading) {
+        Text("Notes").bold()
+        TextEditor(text: $note).scrollContentBackground(.hidden)
+      }.tile()
+    case 5:
+      VStack(alignment: .leading) {
+        Button("Ouvrir la poche") { m.page = 3 }
+        ScrollView {
+          ForEach(m.files, id: \.self) { path in
+            Button(URL(fileURLWithPath: path).lastPathComponent) {
+              NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }.lineLimit(1)
+          }
+        }
+      }.tile()
+    default:
+      VStack(spacing: 8) {
+        music
+        HStack {
+          Image(systemName: "timer")
+          Text(m.clock.label).monospacedDigit()
+          Spacer()
+          Button(m.clock.end == nil ? "Démarrer" : "Pause") { toggleTimer() }
+          icon("arrow.up.right", "Focus") { m.page = 4 }
+        }.padding(.horizontal, 12).frame(height: 46).background(
+          .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 15))
+      }
+
+    }
+  }
   func toggleTimer() {
     if m.clock.end == nil {
       m.start(m.clock.remaining == 0 ? 1500 : m.clock.remaining)
     } else {
       m.clock.end = nil
+      m.persist()
     }
   }
   var music: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Image(systemName: "waveform").foregroundStyle(accent)
+        if let url = media.art {
+          AsyncImage(url: url) { image in
+            image.resizable().scaledToFill()
+          } placeholder: {
+            ProgressView()
+          }.frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
+        } else {
+          Image(systemName: "waveform").foregroundStyle(accent)
+        }
         Text(media.source.rawValue).foregroundStyle(.secondary)
         Spacer()
-        icon("arrow.up.right", "Ouvrir le lecteur") { media.source.launch() }
+        icon("arrow.up.right", "Ouvrir le lecteur") { media.launch() }
       }
       if media.track.isEmpty && !media.enabled {
         Button("Activer le suivi du titre") { media.enabled = true }
@@ -237,37 +337,77 @@ struct Root: View {
           maxWidth: .infinity, alignment: .leading
         ).onTapGesture { m.page = 1 }
       }
+      if m.page == 1 {
+        if !media.lyric.isEmpty {
+          Text(media.lyric).foregroundStyle(accent).lineLimit(2)
+        } else if !media.next.isEmpty {
+          Text("Ensuite · " + media.next).lineLimit(1).foregroundStyle(.secondary)
+        }
+        if media.duration > 0 {
+          HStack {
+            Text(remainingTime(media.elapsed))
+            Slider(
+              value: $media.elapsed, in: 0...media.duration,
+              onEditingChanged: {
+                media.adjusting = $0
+                if !$0 { media.seek(media.elapsed) }
+              })
+            Text(remainingTime(media.duration))
+          }.font(.caption).monospacedDigit()
+        }
+      }
       Spacer(minLength: 0)
       HStack(spacing: 16) {
         Spacer()
-        icon("backward.fill", "Précédent") { mediaKey(18) }
-        icon("playpause.fill", "Lecture / Pause") { mediaKey(16) }.padding(5).background(
+        icon("backward.fill", "Précédent") { media.control(18) }
+        icon("playpause.fill", "Lecture / Pause") { media.control(16) }.padding(5).background(
           accent, in: Circle()
         ).foregroundStyle(.black)
-        icon("forward.fill", "Suivant") { mediaKey(17) }
+        icon("forward.fill", "Suivant") { media.control(17) }
         Spacer()
       }
     }.tile()
+  }
+  @ViewState var eventDay = -1
+  var displayed: [EKEvent] {
+    guard m.page == 2, eventDay >= 0,
+      let day = Calendar.current.date(byAdding: .day, value: eventDay, to: Date()),
+      let range = Calendar.current.dateInterval(of: .day, for: day)
+    else { return m.events }
+    return m.events.filter { $0.startDate < range.end && $0.endDate > range.start }
   }
   var agenda: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
         Text(
-          Date(),
-          format: .dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR"))
+          Date().formatted(
+            .dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR")))
         ).bold().foregroundStyle(accent)
         Spacer()
+        if m.page == 2 {
+          Picker("", selection: $eventDay) {
+            Text("7 jours").tag(-1)
+            ForEach(0..<7, id: \.self) { n in
+              let date = Calendar.current.date(byAdding: .day, value: n, to: Date()) ?? Date()
+              Text(
+                date.formatted(
+                  .dateTime.weekday(.abbreviated).day().locale(Locale(identifier: "fr_FR")))
+              ).tag(n)
+            }
+          }.labelsHidden().fixedSize()
+          icon("arrow.clockwise", "Actualiser") { m.reload() }
+        }
         icon("arrow.up.right", "Calendrier") { NSWorkspace.shared.open(URL(string: "ical://")!) }
       }
       if EKEventStore.authorizationStatus(for: .event) != .fullAccess {
         Button(m.agenda) { m.connect() }
         Text("Comptes configurés dans Calendrier sur ce Mac.").foregroundStyle(.secondary)
-      } else if m.events.isEmpty {
-        Text(m.agenda)
+      } else if displayed.isEmpty {
+        Text(m.page == 2 && eventDay >= 0 ? "Aucun événement ce jour" : m.agenda)
       } else {
         ScrollView {
           VStack(spacing: 10) {
-            ForEach(Array(m.events.enumerated()), id: \.offset) { _, e in
+            ForEach(Array(displayed.enumerated()), id: \.offset) { _, e in
               HStack {
                 Capsule().fill(Color(nsColor: e.calendar.color)).frame(width: 3, height: 32)
                 VStack(alignment: .leading) {
@@ -290,6 +430,13 @@ struct Root: View {
         }
       }
     }.tile()
+  }
+  func widgetPicker(_ label: String, _ value: Binding<Int>) -> some View {
+    Picker(label, selection: value) {
+      ForEach(1...5, id: \.self) { i in
+        Text(["", "Musique", "Agenda", "Tâches", "Notes", "Fichiers"][i]).tag(i)
+      }
+    }
   }
   var settings: some View {
     HStack {
@@ -317,26 +464,44 @@ struct Root: View {
             warning = ""
           } catch { warning = "Vérifie les éléments d’ouverture." }
         }
-        Text(warning.isEmpty ? "Titt 0.1.0 · Apple Silicon" : warning).foregroundStyle(.secondary)
+        Text(warning.isEmpty ? "Titt 0.2.0 · Apple Silicon" : warning).foregroundStyle(.secondary)
         Button("Quitter Titt") { NSApp.terminate(nil) }
       }.tile()
       VStack(alignment: .leading) {
-        Text("Onglets visibles").bold()
-        LazyVGrid(
-          columns: [
-            GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading),
-          ], spacing: 12
-        ) {
-          ForEach(1..<8) { i in
-            Toggle(
-              labels[i],
-              isOn: Binding(
-                get: { !hidden.contains(String(i)) },
-                set: { v in
-                  hidden =
-                    hidden.replacingOccurrences(of: String(i), with: "") + (v ? "" : String(i))
-                }))
-          }
+        ScrollView {
+          VStack(alignment: .leading, spacing: 10) {
+            Picker("Écran", selection: $display) {
+              Text("Automatique").tag("")
+              ForEach(NSScreen.screens, id: \.self) { Text($0.localizedName).tag($0.localizedName) }
+            }.onChange(of: display) { _, _ in m.resize() }
+            Text("Accueil").bold()
+            widgetPicker("Gauche", $left)
+            widgetPicker("Droite", $right)
+            Button("Permuter les colonnes") {
+              let tmp = left
+              left = right
+              right = tmp
+            }
+            Text("Glisse les icônes de la barre pour les réordonner.").font(.caption)
+              .foregroundStyle(.secondary)
+            ForEach(arranged.filter { $0 != 8 && $0 != 0 }, id: \.self) { i in
+              Toggle(
+                labels[i],
+                isOn: Binding(
+                  get: { !hiddenTab(i) },
+                  set: { v in
+                    var ids = Set(hidden.split(separator: ",").compactMap { Int($0) })
+                    if v { ids.remove(i) } else { ids.insert(i) }
+                    hidden = ids.sorted().map(String.init).joined(separator: ",")
+                  }))
+            }
+            Button("Rétablir la disposition") {
+              order = ""
+              hidden = ""
+              left = 1
+              right = 2
+            }
+          }.padding(.trailing, 8)
         }
       }.tile()
     }
