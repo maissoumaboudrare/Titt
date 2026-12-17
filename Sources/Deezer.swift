@@ -1,11 +1,142 @@
-import SwiftUI
+import AppKit
 import WebKit
 
-// Only inspect the main Deezer document after an explicit launch.
+enum DeezerPage {
+  private static let body = #"""
+    (action, expected) => {
+      if (location.protocol !== 'https:' || location.port ||
+          !['www.deezer.com', 'deezer.com'].includes(location.hostname)) return null;
+
+      if (action === 'playlists') {
+        const links = new Map();
+        for (const a of document.querySelectorAll('a[href*="/playlist/"]')) {
+          try {
+            const url = new URL(a.href);
+            if (url.origin !== location.origin) continue;
+            const id = url.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?playlist\/(\d{1,20})\/?$/i)?.[1];
+            const name = (a.textContent?.trim() || a.title?.trim() || a.getAttribute('aria-label') || '').slice(0,120);
+            if (id && name) links.set(id,{id,name});
+          } catch {}
+        }
+        return JSON.stringify([...links.values()]);
+      }
+      if (/^playlist:\d{1,20}$/.test(action)) {
+        location.assign('/playlist/' + action.slice(9));
+        return 'ok';
+      }
+      const session = navigator.mediaSession;
+      const metadata = session?.metadata;
+      const player = document.querySelector('.player-bottom, [data-testid="player"]');
+      const find = (selector, root = document) => root?.querySelector(selector);
+      const str = value => typeof value === 'string' ? value.trim().slice(0, 512) : '';
+      const text = selector => str(find(selector)?.textContent);
+      const control = (ids, labels = []) => {
+        for (const id of ids) {
+          const node = find('[data-testid="' + id + '"],[data-test="' + id + '"]');
+          if (node?.tagName === 'BUTTON' && !node.disabled && node.getAttribute('aria-disabled') !== 'true') return node;
+        }
+        for (const label of labels) {
+          const node = find('button[aria-label="' + label + '" i]', player);
+          if (node && !node.disabled && node.getAttribute('aria-disabled') !== 'true') return node;
+        }
+        return null;
+      };
+
+      const title = str(metadata?.title) || text('[data-testid="player_track_title"]') ||
+        str(find('a[href*="/track/"]', player)?.textContent);
+      const artist = str(metadata?.artist) || text('[data-testid="player_track_artist"]') ||
+        str(find('a[href*="/artist/"]', player)?.textContent);
+      const album = str(metadata?.album) || text('[data-testid="player_track_album"]') ||
+        str(find('a[href*="/album/"]', player)?.textContent);
+      const elements = [...document.querySelectorAll('audio')].filter(a => !!a.currentSrc && a.readyState >= 1);
+      const audio = elements.find(a => !a.paused && !a.ended) ??
+        elements.find(a => player?.contains(a)) ?? (elements.length === 1 ? elements[0] : null);
+      const duration = Number.isFinite(audio?.duration) && audio.duration > 0 ? audio.duration : null;
+      const elapsed = duration !== null && Number.isFinite(audio?.currentTime) ?
+        Math.max(0, Math.min(duration, audio.currentTime)) : null;
+      const volume = Number.isFinite(audio?.volume) ? audio.volume : null;
+      const pause = control(['player_control_pause'], ['Pause', 'Mettre en pause']);
+      const play = control(['player_control_play'], ['Play', 'Lecture']);
+      const previous = control(['player_control_prev', 'player_control_previous'], ['Previous', 'Précédent', 'Titre précédent']);
+      const next = control(['player_control_next'], ['Next', 'Suivant', 'Titre suivant']);
+      const lyrics = control(['player_control_lyrics', 'player_lyrics_button'], ['Lyrics', 'Paroles']);
+      const queue = control(['player_control_queue', 'queuelist-button'], ['Queue', 'File d’attente', "File d'attente"]);
+      const addFavorite = control(['player_control_add_favorite', 'player_add_favorite'], ['Add to favorites', 'Ajouter aux favoris']);
+      const removeFavorite = control(['player_control_remove_favorite', 'player_remove_favorite'], ['Remove from favorites', 'Retirer des favoris']);
+      const favorite = addFavorite ?? removeFavorite;
+      const key = title ? JSON.stringify([title, artist, album]) : null;
+      const seekable = duration !== null && (audio?.seekable?.length ?? 0) > 0;
+      const playing = audio ? !audio.paused && !audio.ended :
+        session?.playbackState === 'playing' ? true :
+        session?.playbackState === 'paused' ? false : pause ? true : play ? false : null;
+
+      if (action === 'read') {
+        return JSON.stringify({
+          title, artist, album, tabTitle: str(document.title), key, playing, elapsed, duration,
+          volume, seekable, previous: !!previous, next: !!next, toggle: !!(pause || play || audio),
+          artwork: str(metadata?.artwork?.find(a => a && a.src)?.src) || str(find('img', player)?.src),
+          lyric: text('[data-testid="lyrics_active_line"],[data-testid="lyrics_line"][aria-current="true"]'),
+          upcoming: text('[data-testid="queue_next_track"],[data-testid="queue_current_track"] + *'),
+          lyrics: !!lyrics, queue: !!queue, favorite: favorite ? !!removeFavorite : null
+        });
+      }
+      if (!title && action !== 'lyrics' && action !== 'queue') return 'unavailable';
+      if ((action === 'favorite' || action.startsWith('seek:')) && (!expected || key !== expected)) return 'changed';
+      const button = {
+        toggle: playing === true ? pause : playing === false ? play : (pause || play),
+        previous, next, lyrics, queue, favorite
+      }[action];
+      if (button?.click) {
+        button.click();
+        return 'ok';
+      }
+      if (action === 'toggle' && audio) {
+        if (audio.paused) audio.play()?.catch(() => {});
+        else audio.pause();
+        return 'ok';
+      }
+      if (action.startsWith('seek:') && seekable) {
+        const value = Number(action.slice(5));
+        if (Number.isFinite(value) && value >= 0 && value <= duration) {
+          for (let i = 0; i < audio.seekable.length; i++) {
+            if (value >= audio.seekable.start(i) && value <= audio.seekable.end(i)) {
+              audio.currentTime = value;
+              return 'ok';
+            }
+          }
+        }
+      }
+      if (action.startsWith('volume:') && audio) {
+        const value = Number(action.slice(7));
+        if (Number.isFinite(value) && value >= 0 && value <= 1) {
+          audio.volume = value;
+          return 'ok';
+        }
+      }
+      return 'unavailable';
+    }
+    """#
+
+  static func script(_ action: String = "read", expected: String? = nil) -> String {
+    // JSON quoting keeps metadata and command values as arguments rather than source code.
+    let values = [action, expected].map { $0 as Any? ?? NSNull() }
+    let encoded = try? JSONSerialization.data(withJSONObject: values)
+    return "(\(body))(...\(encoded.map { String(decoding: $0, as: UTF8.self) } ?? "[]"))"
+  }
+
+  static func allowed(_ url: URL) -> Bool {
+    guard url.scheme == "https", url.port == nil, url.user == nil, url.password == nil,
+      let host = url.host?.lowercased()
+    else { return false }
+    return host == "deezer.com" || host.hasSuffix(".deezer.com")
+  }
+}
+
 final class DeezerWindow: NSObject, WKNavigationDelegate {
-  var window: NSWindow?
-  var web: WKWebView?
-  var waiting = false
+  private var window: NSWindow?
+  private var web: WKWebView?
+  var isOpen: Bool { web != nil }
+
   func open() {
     if let window {
       window.makeKeyAndOrderFront(nil)
@@ -19,7 +150,7 @@ final class DeezerWindow: NSObject, WKNavigationDelegate {
       contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
       styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false
     )
-    win.title = "Deezer · Titt — fermer masque le lecteur"
+    win.title = "Deezer dans Titt"
     win.isReleasedWhenClosed = false
     win.contentView = view
     win.center()
@@ -30,14 +161,20 @@ final class DeezerWindow: NSObject, WKNavigationDelegate {
     view.navigationDelegate = self
     view.load(URLRequest(url: URL(string: "https://www.deezer.com/")!))
   }
+
+  func openPlaylist(_ url: URL) {
+    guard DeezerPage.allowed(url) else { return }
+    open()
+    web?.load(URLRequest(url: url))
+  }
   func stop() {
     web?.pauseAllMediaPlayback()
     web?.stopLoading()
     window?.close()
     web = nil
     window = nil
-    waiting = false
   }
+
   func webView(
     _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
@@ -46,79 +183,24 @@ final class DeezerWindow: NSObject, WKNavigationDelegate {
       decisionHandler(.allow)
       return
     }
-    guard let url = action.request.url, url.scheme == "https", let h = url.host else {
+    guard let url = action.request.url, DeezerPage.allowed(url) else {
       decisionHandler(.cancel)
       return
     }
-    if h == "deezer.com" || h.hasSuffix(".deezer.com") {
-      decisionHandler(.allow)
-    } else {
-      decisionHandler(.cancel)
-      if action.navigationType == .linkActivated { NSWorkspace.shared.open(url) }
-    }
+    decisionHandler(.allow)
   }
-  static let inspect = #"""
-    (()=>{
-    if(!['www.deezer.com','deezer.com'].includes(location.hostname))return null;
-    const q=s=>document.querySelector(s),text=s=>q(s)?.textContent?.trim()||'';
-    const m=navigator.mediaSession?.metadata,p=q('.player-bottom, [data-testid="player"],footer'),a=q('audio,video');
-    const title=m?.title||text('[data-testid="player_track_title"]')||p?.querySelector('a[href*="/track/"]')?.textContent?.trim()||document.title;
-    const artist=m?.artist||text('[data-testid="player_track_artist"]')||p?.querySelector('a[href*="/artist/"]')?.textContent?.trim()||'';
-    const art=m?.artwork?.[0]?.src||p?.querySelector('img')?.src||'';
-    const lyric=text('[data-testid="lyrics_active_line"],[data-testid="lyrics_line"][aria-current="true"],[class*="lyrics"] [aria-current="true"]');
-    const next=text('[data-testid="queue_next_track"],[data-testid="queue_current_track"] + *');
-    return {title,artist,art,lyric,next,elapsed:a?.currentTime||0,duration:Number.isFinite(a?.duration)?a.duration:0,volume:a?.volume??-1};
-    })()
-    """#
-  func inspect(_ media: Media) {
-    guard let web, !waiting else { return }
-    waiting = true
-    web.evaluateJavaScript(Self.inspect) { [weak self, weak media, weak web] result, _ in
-      guard let self, let media, let web, self.web === web else { return }
-      self.waiting = false
-      guard !media.adjusting, media.source == .integrated, media.enabled else { return }
-      guard let data = result as? [String: Any] else {
-        media.clear()
-        media.hint = "Ouvre Deezer ou choisis Chrome"
+
+  func evaluate(_ script: String, completion: @escaping (String?) -> Void) {
+    guard let web else {
+      completion(nil)
+      return
+    }
+    web.evaluateJavaScript(script) { [weak self, weak web] value, _ in
+      guard let web, self?.web === web else {
+        completion(nil)
         return
       }
-      let title = cleanTitle(data["title"] as? String ?? "")
-      let artist = data["artist"] as? String ?? ""
-      media.track = [title, artist].filter { !$0.isEmpty }.joined(separator: " · ")
-      media.art = URL(string: data["art"] as? String ?? "").flatMap { u in
-        u.scheme == "https"
-          && (u.host?.hasSuffix(".dzcdn.net") == true || u.host?.hasSuffix(".deezer.com") == true)
-          ? u : nil
-      }
-      media.lyric = data["lyric"] as? String ?? ""
-      media.next = data["next"] as? String ?? ""
-      media.elapsed = data["elapsed"] as? Double ?? 0
-      media.duration = data["duration"] as? Double ?? 0
-      media.volume = data["volume"] as? Double ?? -1
-      media.hint = "Lance un morceau dans Deezer"
-    }
-  }
-  func command(_ action: String) {
-    guard let web else {
-      open()
-      return
-    }
-    let js = #"""
-      (()=>{
-      if(!['www.deezer.com','deezer.com'].includes(location.hostname))return false;
-      const a=document.querySelector('audio,video'),cmd='\#(action)';
-      if(cmd.startsWith('volume:') && a){a.volume=Number(cmd.slice(7));return true}
-      if(cmd.startsWith('seek:') && a){a.currentTime=Number(cmd.slice(5));return true}
-      const names=cmd==='toggle'?['pause','play']:cmd==='back'?['prev','previous']:cmd==='lyrics'?['lyrics']:['next'];
-      for(const n of names){
-      const b=document.querySelector('[data-testid="player_control_'+n+'"],[data-test="player_control_'+n+'"],button[aria-label="'+n+'" i]');
-      if(b){b.click();return true}
-      }
-      if(cmd==='toggle'&&a){if(a.paused)a.play();else a.pause();return true}
-      return false
-      })()
-      """#
-    web.evaluateJavaScript(js) { [weak self] value, _ in if value as? Bool != true { self?.open() }
+      completion(value as? String)
     }
   }
 }

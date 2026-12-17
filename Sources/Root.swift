@@ -170,45 +170,7 @@ struct Root: View {
         homeWidget(left)
         homeWidget(right)
       }
-    case 1:
-      HStack {
-        music
-        VStack(alignment: .leading, spacing: 9) {
-          HStack {
-            Picker("", selection: $media.source) {
-              ForEach(Player.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.labelsHidden()
-            icon("arrow.up.right", "Ouvrir") { media.launch() }
-          }
-          Toggle("Suivre le titre", isOn: $media.enabled)
-          if media.source.web {
-            Text("Titre de l’onglet · commandes du lecteur actif de macOS").foregroundStyle(
-              .secondary
-            ).fixedSize(horizontal: false, vertical: true)
-          } else if media.source == .integrated {
-            HStack {
-              Button("Paroles") { media.deezer.command("lyrics") }
-              Button("Fermer") {
-                media.deezer.stop()
-                media.clear()
-                media.hint = "Ouvre Deezer"
-              }
-            }
-          }
-          if media.volume >= 0 {
-            HStack {
-              Image(systemName: "speaker.wave.2")
-              Slider(
-                value: $media.volume, in: 0...1,
-                onEditingChanged: {
-                  media.adjusting = $0
-                  if !$0 { media.setVolume(media.volume) }
-                })
-            }
-          }
-          OutputPicker()
-        }.tile()
-      }
+    case 1: MusicDashboard(media: media)
     case 9: Activities(activity: activity)
     case 10: Console(shell: m.shell)
     case 11: Conversations()
@@ -314,60 +276,7 @@ struct Root: View {
       m.persist()
     }
   }
-  var music: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack {
-        if let url = media.art {
-          AsyncImage(url: url) { image in
-            image.resizable().scaledToFill()
-          } placeholder: {
-            ProgressView()
-          }.frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
-        } else {
-          Image(systemName: "waveform").foregroundStyle(accent)
-        }
-        Text(media.source.rawValue).foregroundStyle(.secondary)
-        Spacer()
-        icon("arrow.up.right", "Ouvrir le lecteur") { media.launch() }
-      }
-      if media.track.isEmpty && !media.enabled {
-        Button("Activer le suivi du titre") { media.enabled = true }
-      } else {
-        Text(media.track.isEmpty ? media.hint : media.track).font(.headline).lineLimit(2).frame(
-          maxWidth: .infinity, alignment: .leading
-        ).onTapGesture { m.page = 1 }
-      }
-      if m.page == 1 {
-        if !media.lyric.isEmpty {
-          Text(media.lyric).foregroundStyle(accent).lineLimit(2)
-        } else if !media.next.isEmpty {
-          Text("Ensuite · " + media.next).lineLimit(1).foregroundStyle(.secondary)
-        }
-        if media.duration > 0 {
-          HStack {
-            Text(remainingTime(media.elapsed))
-            Slider(
-              value: $media.elapsed, in: 0...media.duration,
-              onEditingChanged: {
-                media.adjusting = $0
-                if !$0 { media.seek(media.elapsed) }
-              })
-            Text(remainingTime(media.duration))
-          }.font(.caption).monospacedDigit()
-        }
-      }
-      Spacer(minLength: 0)
-      HStack(spacing: 16) {
-        Spacer()
-        icon("backward.fill", "Précédent") { media.control(18) }
-        icon("playpause.fill", "Lecture / Pause") { media.control(16) }.padding(5).background(
-          accent, in: Circle()
-        ).foregroundStyle(.black)
-        icon("forward.fill", "Suivant") { media.control(17) }
-        Spacer()
-      }
-    }.tile()
-  }
+  var music: some View { MusicCard(media: media, compact: true) { m.page = 1 } }
   @ViewState var eventDay = -1
   var displayed: [EKEvent] {
     guard m.page == 2, eventDay >= 0,
