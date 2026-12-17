@@ -239,4 +239,29 @@ check(!agendaTask.matches(day.end, calendar: cal), "next day")
 check(DatedTask("  ", on: date) == nil, "empty task")
 let restoredTask = try JSONDecoder().decode(DatedTask.self, from: JSONEncoder().encode(agendaTask))
 check(restoredTask == agendaTask, "task persistence")
+
+for (label, expected) in [
+  ("Lire", TransportButton.play), ("Next track", .next), ("Pause", .pause),
+  ("Titre précédent", .previous), ("player_control_shuffle", .shuffle), ("Répéter", .repeatMode),
+] {
+  check(TransportButton(label) == expected, "desktop transport")
+}
+check(
+  TransportButton("Lire cette playlist") == nil && TransportButton("Lecture recommandée") == nil,
+  "no partial match")
+var desktop = DesktopMetadata()
+desktop.add("Autre", tag: "", link: URL(string: "https://www.deezer.com.invalid/track/1"))
+check(desktop.title.isEmpty, "foreign song")
+desktop.add("T", tag: "", link: URL(string: "https://www.deezer.com/fr/track/10"))
+desktop.add("A", tag: "", link: URL(string: "https://www.deezer.com/artist/20"))
+desktop.add("B", tag: "player_track_album", link: nil)
+desktop.add("00:35", tag: "slider-counter-current", link: nil)
+desktop.add("1:00:40", tag: "slider-counter-max", link: nil)
+check(
+  desktop.id == "10" && desktop.title == "T" && desktop.artist == "A" && desktop.album == "B",
+  "desktop metadata")
+check(desktop.elapsed == 35 && desktop.duration == 3640, "desktop progress")
+for invalid in ["4:", "3:78", "3:1", "45", ":::", "-1:00"] {
+  check(DesktopMetadata.seconds(invalid) == nil, "invalid time")
+}
 print("\(n) checks passed")

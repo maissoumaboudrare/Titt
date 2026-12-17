@@ -139,6 +139,12 @@ struct Preferences: View {
         ForEach(Player.allCases, id: \.self) { Text($0.rawValue).tag($0) }
       }
       Toggle("Suivi du lecteur", isOn: $media.enabled)
+      if media.source == .desktop {
+        Toggle("Cibler uniquement Deezer via Accessibilité", isOn: $media.desktopControls)
+        Text(
+          "Recherche le titre et les contrôles dans la barre du lecteur. Si elle est inaccessible, aucune touche globale ne sera envoyée."
+        )
+      }
       Toggle("Accès avancé à Deezer dans Chrome et Safari", isOn: $media.browserDetails)
       Text(
         "Avec plusieurs onglets Deezer, une seule lecture doit être active et les autres en pause. L’accès avancé nécessite le JavaScript via événements Apple du navigateur. Les commandes du mode système ciblent le lecteur actif du Mac."

@@ -120,7 +120,7 @@ struct HomeMusic: View {
               }
             }
           }.buttonStyle(.plain)
-          if !media.enabled && !media.source.usesSystemKeys {
+          if !media.enabled && !media.usesGlobalKeys {
             Button("Configurer", action: open).controlSize(.small)
           } else {
             HStack(spacing: 4) {

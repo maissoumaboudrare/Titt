@@ -305,6 +305,14 @@ final class Media: ObservableObject {
     }
   }
 
+  @Published var desktopControls = UserDefaults.standard.bool(forKey: "desktopControls") {
+    didSet {
+      guard desktopControls != oldValue else { return }
+      UserDefaults.standard.set(desktopControls, forKey: "desktopControls")
+      if source == .desktop { resetRequest() }
+    }
+  }
+  var usesGlobalKeys: Bool { source == .system || (source == .desktop && !desktopControls) }
   @Published var browserDetails = UserDefaults.standard.bool(forKey: "deezerBrowserDetails") {
     didSet {
       guard browserDetails != oldValue else { return }
@@ -427,13 +435,22 @@ final class Media: ObservableObject {
         lastRead = Date()
         let request = generation
         let pid = app.processIdentifier
+        let detailed = desktopControls
         DispatchQueue.global(qos: .utility).async { [weak self] in
           let title = Self.desktopTitle(pid)
+          let state = detailed ? DesktopPlayer.read(pid: pid, title: title)?.playback : nil
           DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.busy = false
             guard request == self.generation else {
               self.refresh()
+              return
+            }
+            if detailed {
+              self.publish(
+                state ?? Playback(tabTitle: title),
+                state == nil
+                  ? "Commandes Deezer non exposées. Voir les options." : "Commandes de Deezer")
               return
             }
             self.publish(
@@ -443,6 +460,14 @@ final class Media: ObservableObject {
           }
         }
       } else {
+        if player == .desktop && desktopControls {
+          publish(
+            !enabled
+              ? "Active le suivi du lecteur."
+              : !AXIsProcessTrusted()
+                ? "Accès Accessibilité requis pour le contrôle ciblé." : "Ouvre Deezer sur le Mac.")
+          return
+        }
         publish(
           player == .desktop
             ? "Touches macOS · titre via Accessibilité si autorisée." : "Lecteur actif de macOS.")
@@ -559,7 +584,7 @@ final class Media: ObservableObject {
 
   func can(_ action: PlaybackAction) -> Bool {
     if isCommandPending { return false }
-    if source.usesSystemKeys { return action.systemKey != nil }
+    if usesGlobalKeys { return action.systemKey != nil }
     guard enabled || (testing && !track.isEmpty) else { return false }
     switch action {
     case .toggle: return playback.toggle
@@ -583,7 +608,7 @@ final class Media: ObservableObject {
   func perform(_ action: PlaybackAction) {
     guard can(action), !commandInFlight else { return }
     let player = source
-    if player.usesSystemKeys {
+    if usesGlobalKeys {
       if let key = action.systemKey { mediaKey(key) }
       return
     }
@@ -608,7 +633,27 @@ final class Media: ObservableObject {
       }
       self.refresh()
     }
-    if player == .integrated || player.web {
+    if player == .desktop, desktopControls, let id = player.id,
+      let process = NSRunningApplication.runningApplications(withBundleIdentifier: id).first
+    {
+      let pid = process.processIdentifier
+      let expected = playback
+      DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        let current = DesktopPlayer.read(pid: pid, title: "")
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.generation == request, self.source == player, self.enabled,
+            self.desktopControls, let current
+          else {
+            finish(nil)
+            return
+          }
+          DispatchQueue.global(qos: .userInitiated).async {
+            let code = current.press(action, expected: expected)
+            DispatchQueue.main.async { finish(code) }
+          }
+        }
+      }
+    } else if player == .integrated || player.web {
       let script = DeezerPage.script(action.webCommand, expected: playback.key)
       if player == .integrated {
         deezer.evaluate(script, completion: finish)

@@ -325,3 +325,59 @@ struct DatedTask: Codable, Identifiable, Equatable {
     day == calendar.dateComponents([.era, .year, .month, .day], from: date)
   }
 }
+
+enum TransportButton: Hashable {
+  case play, pause, previous, next, shuffle, repeatMode
+  init?(_ label: String) {
+    switch label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+    case "play", "lecture", "lire", "reprendre la lecture", "player_control_play": self = .play
+    case "pause", "mettre en pause", "player_control_pause": self = .pause
+    case "previous", "previous track", "précédent", "titre précédent", "player_control_prev",
+      "player_control_previous":
+      self = .previous
+    case "next", "next track", "suivant", "titre suivant", "player_control_next": self = .next
+    case "aléatoire", "lecture aléatoire", "shuffle", "player_control_shuffle": self = .shuffle
+    case "repeat", "répétition", "répéter", "player_control_repeat": self = .repeatMode
+    default: return nil
+    }
+  }
+}
+
+struct DesktopMetadata {
+  var title = "", artist = "", album = ""
+  var id: String?
+  var elapsed: Double?, duration: Double?
+  static func seconds(_ text: String) -> Double? {
+    let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+    guard (2...3).contains(parts.count), parts[0].count <= 3,
+      parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy({ (48...57).contains($0) }) }),
+      parts.dropFirst().allSatisfy({ $0.count == 2 && (Int($0) ?? 60) < 60 })
+    else { return nil }
+    return parts.reduce(0.0) { $0 * 60 + (Double($1) ?? 0) }
+  }
+  mutating func add(_ name: String, tag: String, link: URL?) {
+    let value = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(512))
+    guard !value.isEmpty else { return }
+    switch tag {
+    case "player_track_title", "track-title": title = value
+    case "player_track_artist", "track-artist": artist = value
+    case "player_track_album", "track-album": album = value
+    case "player_elapsed", "slider-counter-current": elapsed = Self.seconds(value)
+    case "player_duration", "slider-counter-max": duration = Self.seconds(value)
+    default: break
+    }
+    guard let link, link.scheme == "https", ["www.deezer.com", "deezer.com"].contains(link.host),
+      link.user == nil, link.password == nil, link.port == nil,
+      let key = link.pathComponents.last, key.count <= 20, !key.isEmpty,
+      key.utf8.allSatisfy({ (48...57).contains($0) })
+    else { return }
+    switch link.pathComponents.dropLast().last {
+    case "track":
+      title = value
+      id = key
+    case "artist": if artist.isEmpty { artist = value }
+    case "album": if album.isEmpty { album = value }
+    default: break
+    }
+  }
+}

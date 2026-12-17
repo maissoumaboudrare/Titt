@@ -86,7 +86,7 @@ struct MusicWorkspace: View {
         MusicProgress(media: media, total: total)
       }
       Spacer(minLength: 0)
-      if !media.enabled && !media.source.usesSystemKeys && !(testing && !media.track.isEmpty) {
+      if !media.enabled && !media.usesGlobalKeys && !(testing && !media.track.isEmpty) {
         HStack {
           Button("Activer le suivi") { media.enabled = true }.buttonStyle(.borderedProminent).tint(
             .white
@@ -94,7 +94,7 @@ struct MusicWorkspace: View {
           if isDeezer { Button("Playlists") { select(.playlists) } }
           Button("Lecteurs") { select(.options) }
         }
-      } else if media.track.isEmpty && !media.can(.toggle) && !media.source.usesSystemKeys {
+      } else if media.track.isEmpty && !media.can(.toggle) && !media.usesGlobalKeys {
         HStack {
           Button("Ouvrir le lecteur") { media.launch() }
           Button("Réessayer") { media.retry() }
@@ -276,6 +276,11 @@ private struct MusicOptions: View {
           Toggle(
             media.source == .desktop ? "Suivi via Accessibilité" : "Suivre le lecteur",
             isOn: $media.enabled)
+        }
+        if media.source == .desktop {
+          Toggle("Cibler uniquement Deezer", isOn: $media.desktopControls).help(
+            "Cherche les contrôles du lecteur via Accessibilité. Aucune touche globale dans ce mode."
+          )
         }
         if media.source.web {
           Toggle("Accès avancé à Deezer", isOn: $media.browserDetails).help(
