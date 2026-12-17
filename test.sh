@@ -7,3 +7,6 @@ build/tests
 plutil -lint Info.plist
 if command -v node >/dev/null; then node Tests/deezer.js; fi
 bash Tests/terminal.sh
+xcrun clang -O2 Sources/Meter.c Tests/Meter.c -o build/meter-test
+build/meter-test
+echo "Niveau audio synthétique OK"

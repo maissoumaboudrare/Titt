@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+<key>CFBundleIconFile</key><string>Titt.icns</string>
 <key>CFBundleName</key><string>Titt</string>
 <key>CFBundleExecutable</key><string>Titt</string>
 <key>CFBundleIdentifier</key><string>com.imiximik.titt</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>0.3.0</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Afficher vos calendriers et créer, modifier ou supprimer les événements que vous choisissez.</string>
@@ -15,4 +16,5 @@
 <key>NSMicrophoneUsageDescription</key><string>Faire avancer le prompteur quand vous parlez, sans conserver le son.</string>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Afficher les appareils Bluetooth connectés sur demande.</string>
 <key>NSBluetoothPeripheralUsageDescription</key><string>Afficher les connexions Bluetooth.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Mesurer sur demande le niveau sonore des applications du Mac. Aucun son n’est conservé.</string>
 </dict></plist>

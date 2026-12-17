@@ -70,7 +70,7 @@ struct MusicCard: View {
       if !media.enabled && !media.source.usesSystemKeys {
         Button("Activer le suivi") { media.enabled = true }.frame(maxWidth: .infinity)
       } else {
-        HStack(spacing: 18) {
+        HStack(spacing: 30) {
           Spacer()
           icon("backward.fill", "Précédent") { media.perform(.previous) }.disabled(
             !media.can(.previous))
@@ -80,13 +80,16 @@ struct MusicCard: View {
             "Lecture ou pause"
           ) {
             media.perform(.toggle)
-          }.padding(5).background(.mint, in: Circle()).foregroundStyle(.black).disabled(
-            !media.can(.toggle))
+          }.padding(8).background(.white.opacity(0.11), in: Circle()).foregroundStyle(.white)
+            .disabled(
+              !media.can(.toggle))
           icon("forward.fill", "Suivant") { media.perform(.next) }.disabled(!media.can(.next))
           Spacer()
         }
       }
-    }.tile().onChange(of: media.source) { position = nil }.onDisappear { media.adjusting = false }
+    }.padding(10).onChange(of: media.source) { position = nil }.onDisappear {
+      media.adjusting = false
+    }
   }
 }
 
@@ -101,7 +104,7 @@ struct MusicDashboard: View {
       } else {
         MusicCard(media: media, compact: false) { if media.source != .system { media.launch() } }
       }
-      VStack(alignment: .leading, spacing: 7) {
+      VStack(alignment: .leading, spacing: 5) {
         HStack {
           Picker("Source", selection: $media.source) {
             ForEach(Player.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -146,6 +149,7 @@ struct MusicDashboard: View {
           }
         }
         OutputPicker()
+        if #available(macOS 14.2, *) { Visualizer() }
         Spacer(minLength: 0)
       }.tile().frame(width: 266)
     }.onChange(of: media.source) {

@@ -1,5 +1,7 @@
 import EventKit
+import IOKit.ps
 import SwiftUI
+import UserNotifications
 
 final class Panel: NSPanel {
   override var canBecomeKey: Bool { true }
@@ -10,8 +12,26 @@ final class Delegate: NSObject, NSApplicationDelegate {
   let m = Model()
   var panel: Panel!
   var button: NSStatusItem!
+  var windows = [String: NSWindow]()
+  var handlesByScreen = [NSScreen: Panel]()
+  weak var targetScreen: NSScreen?
+  var lastDisplay = ""
+  var pendingResize: DispatchWorkItem?
+  var powerSource: CFRunLoopSource?
+  lazy var keys = GlobalKeys { [weak self] key in
+    guard let self, self.panel.attachedSheet == nil else { return }
+    if key == 0 {
+      self.toggle()
+    } else {
+      self.m.page = key - 1
+      self.m.show(true)
+      self.m.pinned = true
+      self.panel.makeKey()
+    }
+  }
 
   func applicationWillTerminate(_ note: Notification) {
+    if let powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes) }
     m.shell.stop()
     m.persist()
   }
@@ -30,6 +50,12 @@ final class Delegate: NSObject, NSApplicationDelegate {
     ]
     panel.hide = { [weak self] in self?.m.show(false) }
     m.resize = { [weak self] in self?.layout() }
+    m.preferences = { [weak self] section in self?.showSettings(section) }
+    m.openEditor = { [weak self] prompter in self?.edit(prompter) }
+    m.refreshKeys = { [weak self] in
+      guard let self else { return }
+      self.m.keyStatus = self.keys.configure(prefs.bool(forKey: "hotkeys"))
+    }
     let host = NSHostingView(
       rootView: Root(m: m, media: m.media, activity: m.activity).preferredColorScheme(.dark))
     host.sizingOptions = []
@@ -56,6 +82,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
     ) { [weak self] _ in
       self?.layout()
       self?.m.reload()
+      if !testing {
+        self?.m.tick()
+        self?.m.media.retry()
+      }
     }
     layout()
     panel.orderFrontRegardless()
@@ -64,18 +94,30 @@ final class Delegate: NSObject, NSApplicationDelegate {
         guard let screen = self.panel.screen, self.panel.isVisible else { exit(12) }
         self.m.show(true)
         self.panel.contentView?.layoutSubtreeIfNeeded()
-        guard abs(self.panel.frame.maxY - screen.frame.maxY) < 2, self.panel.frame.width == 592
+        guard abs(self.panel.frame.maxY - screen.frame.maxY) < 2,
+          abs(self.panel.frame.width - self.m.panelSize.width) < 2
         else { exit(13) }
         self.m.show(false)
-        guard self.panel.frame.width < 592 else { exit(14) }
+        guard self.panel.frame.width < self.m.panelSize.width else { exit(14) }
         print("Titt · démarrage et géométrie validés")
         exit(0)
       }
       return
     }
+    DistributedNotificationCenter.default().addObserver(
+      self, selector: #selector(sessionEvent(_:)), name: statusEvent, object: nil)
+    m.refreshKeys()
+    powerSource = IOPSNotificationCreateRunLoopSource(
+      { pointer in
+        guard let pointer else { return }
+        let model = Unmanaged<Model>.fromOpaque(pointer).takeUnretainedValue()
+        model.updatePower()
+      }, Unmanaged.passUnretained(m).toOpaque())?.takeRetainedValue()
+    if let powerSource { CFRunLoopAddSource(CFRunLoopGetMain(), powerSource, .commonModes) }
     m.reload()
     m.media.refresh()
     Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.m.tick() }
+      .tolerance = 0.15
     NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
       [weak self] _ in
       guard let self, self.m.expanded, !self.m.pinned,
@@ -87,7 +129,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
       if e.window === self?.panel && self?.panel.firstResponder is NSTextView {
         self?.m.pinned = true
       }
-      if e.keyCode == 53 {
+      if e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
+        && e.charactersIgnoringModifiers == ","
+      {
+        self?.settings()
+        return nil
+      }
+      if e.keyCode == 53 && e.window === self?.panel && self?.panel.attachedSheet == nil {
         self?.m.show(false)
         return nil
       }
@@ -101,35 +149,18 @@ final class Delegate: NSObject, NSApplicationDelegate {
       return e
     }
   }
-  @objc func layout() {
-    let preferred = prefs.string(forKey: "display") ?? ""
-    guard
-      let screen = NSScreen.screens.first(where: { $0.localizedName == preferred }) ?? NSScreen
-        .screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main
-    else { return }
-    m.top = max(28, screen.safeAreaInsets.top)
-    if let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
-      m.gap = max(170, r.minX - l.maxX)
-    } else {
-      m.gap = 94
-    }
-    let w = m.expanded ? 592 : m.gap + 126
-    let h = m.top + (m.expanded ? 268 : 4)
-    panel.setFrame(
-      NSRect(x: screen.frame.midX - w / 2, y: screen.frame.maxY - h, width: w, height: h),
-      display: true)
-    if !m.expanded { panel.resignKey() }
-  }
   @objc func toggle() {
+    guard panel.attachedSheet == nil else { return }
     m.show(!m.expanded)
     m.pinned = m.expanded
   }
   @objc func settings() {
-    m.page = 8
-    m.show(true)
-    m.pinned = true
+    showSettings(0)
   }
   @objc func quit() { NSApp.terminate(nil) }
+}
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--status" {
+  sendAgentStatus(CommandLine.arguments[2])
 }
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--permission" {
   handleHook(CommandLine.arguments[2])
@@ -144,6 +175,31 @@ let app = NSApplication.shared
 #if DEBUG
   if CommandLine.arguments.contains("--smoke") {
     let model = Model()
+    var state = Playback(
+      title: "Test", album: "Exemple", elapsed: 100, duration: 90, volume: 2, seekable: true,
+      artwork: "https://cdn.dzcdn.net/a.jpg")
+    state.sanitize()
+    precondition(state.elapsed == 90 && state.volume == nil && state.artworkURL != nil)
+    state.artwork = "https://cdn.dzcdn.net.invalid/a.jpg"
+    state.duration = .nan
+    state.sanitize()
+    precondition(state.duration == nil && !state.seekable && state.artworkURL == nil)
+    precondition(
+      PlaylistEntry.parse("https://www.deezer.com/fr/playlist/993?x=1", name: "Exemple")?.id
+        == "993")
+    for url in [
+      "https://www.deezer.com.invalid/playlist/1", "https://www.deezer.com/playlist/a",
+      "http://deezer.com/playlist/22", "https://a@deezer.com/playlist/1",
+    ] {
+      precondition(PlaylistEntry.parse(url, name: "") == nil)
+    }
+    precondition(!model.media.can(.seek(.nan)))
+    let decoded = try JSONSerialization.jsonObject(with: Data(agentDecision(false).utf8))
+    precondition(decoded is [String: Any])
+    let now = Date()
+    for _ in 0..<10000 { model.advance(now) }
+    print("10 000 passages au repos", Date().timeIntervalSince(now), "s")
+    print("Contrôles musique, playlists et entrée invalide OK")
     let checkDB = URL(fileURLWithPath: "build/example.sqlite")
     if FileManager.default.fileExists(atPath: checkDB.path) {
       let messages = try readMessages(checkDB)
@@ -158,6 +214,11 @@ let app = NSApplication.shared
     }
     precondition(model.shell.text.contains("test-42"))
     model.shell.stop()
+    while model.shell.running && Date() < limit {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+    }
+    precondition(!model.shell.running)
+    model.shell.clear()
     print("Shell OK")
     for n in 0..<100 {
       model.show(true)
@@ -166,21 +227,45 @@ let app = NSApplication.shared
       precondition(!model.expanded && !model.pinned)
     }
     print("100 model transitions OK")
+    func snapshot<V: View>(_ view: V, _ size: CGSize, _ name: String) throws {
+      let host = NSHostingView(rootView: view.preferredColorScheme(.dark))
+      host.appearance = NSAppearance(named: .darkAqua)
+      host.sizingOptions = []
+      host.frame = NSRect(origin: .zero, size: size)
+      host.layoutSubtreeIfNeeded()
+      guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+        fatalError("Bitmap absent")
+      }
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      guard let png = bitmap.representation(using: .png, properties: [:]), png.count > 500 else {
+        fatalError("Rendu vide")
+      }
+      try png.write(to: URL(fileURLWithPath: "build/\(name).png"))
+      print(name, host.bounds.size)
+    }
+    func render(_ name: String, _ size: CGSize) throws {
+      try snapshot(Root(m: model, media: model.media, activity: model.activity), size, name)
+    }
+    try render("compact", CGSize(width: model.gap + 158, height: model.top + 4))
     model.expanded = true
     for page in labels.indices {
       model.page = page
-      let host = NSHostingView(
-        rootView: Root(m: model, media: model.media, activity: model.activity).preferredColorScheme(
-          .dark))
-      host.appearance = NSAppearance(named: .darkAqua)
-      host.frame = NSRect(x: 0, y: 0, width: 592, height: 302)
-      host.layoutSubtreeIfNeeded()
-      print("Layout", page, host.fittingSize)
-      if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
-        host.cacheDisplay(in: host.bounds, to: bitmap)
-        try? bitmap.representation(using: .png, properties: [:])?.write(
-          to: URL(fileURLWithPath: "build/view-\(page).png"))
-      }
+      model.panelSize = workspaceSize(page, model.top)
+      try render("view-\(page)", model.panelSize)
+    }
+    model.page = 1
+    model.musicOptions = true
+    model.panelSize = workspaceSize(1, model.top, options: true)
+    try render("music-expanded", model.panelSize)
+    for i in sections.indices {
+      try snapshot(
+        Preferences(m: model, media: model.media, selection: i), CGSize(width: 830, height: 630),
+        "settings-\(i)")
+    }
+    for i in [2, 3, 4, 5, 12] {
+      model.page = i
+      model.panelSize = CGSize(width: 680, height: 328)
+      try render("minimum-\(i)", model.panelSize)
     }
     exit(0)
   }

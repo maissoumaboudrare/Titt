@@ -39,7 +39,10 @@ final class Model: ObservableObject {
   @Published var alarms = restored("alarms", [Alarm]()) { didSet { saveLocal(alarms, "alarms") } }
   @Published var expanded = false
   @Published var pinned = false
-  @Published var page = 0
+  @Published var page = 0 { didSet { if oldValue != page && expanded { resize() } } }
+  @Published var panelSize = CGSize(width: 740, height: 344)
+  @Published var musicOptions = false
+  @Published var keyStatus = ""
   @Published var top: CGFloat = 34
   @Published var gap: CGFloat = 200
   @Published var events = [EKEvent]()

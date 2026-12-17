@@ -186,7 +186,7 @@ enum PlaybackAction {
   }
 }
 
-private func runAppleScript(
+func runAppleScript(
   _ script: String, _ arguments: [String] = [], completion: @escaping (String?) -> Void
 ) {
   DispatchQueue.global(qos: .utility).async {

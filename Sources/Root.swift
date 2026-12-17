@@ -1,5 +1,4 @@
 import EventKit
-import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -33,7 +32,7 @@ struct Root: View {
   @AppStorage("display") var display = ""
   @AppStorage("order") var order = ""
   @AppStorage("left") var left = 1
-  @AppStorage("right") var right = 2
+  @AppStorage("right") var right = 7
 
   @ViewState var dragging: Int?
   var arranged: [Int] { tabOrder(order, count: labels.count) }
@@ -56,132 +55,258 @@ struct Root: View {
   @AppStorage("clips") var clips = false
   @AppStorage("note") var note = ""
   @AppStorage("hidden") var hidden = ""
-  @ViewState var startup = SMAppService.mainApp.status == .enabled
-  @ViewState var warning = ""
+  @AppStorage("third") var third = 6
+  @AppStorage("fourth") var fourth = 3
+  @AppStorage("split") var split = 0.50
+  @AppStorage("gestures") var gestures = true
+  @AppStorage("openDelay") var openDelay = 0.18
+  @AppStorage("closeDelay") var closeDelay = 0.52
+  @AppStorage("trayTab") var trayTab = 0
+  @ViewState var search = ""
+  @ViewState var hovering = false
+  @Namespace private var navigation
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
   var accent: Color { colors.indices.contains(tint) ? colors[tint] : colors[0] }
+  var motion: Animation? {
+    reduceMotion || testing ? nil : .spring(response: 0.36, dampingFraction: 0.83)
+  }
   var body: some View {
-    VStack(spacing: 0) {
-      HStack(spacing: 0) {
+    VStack(spacing: 9) {
+      VStack(spacing: 0) {
+        header
         if m.expanded {
-          Text("TITT").tracking(3).fontWeight(.heavy).foregroundStyle(accent)
-          Spacer()
-        } else {
-          Group {
-            if !activity.flash.isEmpty {
-              Text(activity.flash).font(.caption2).lineLimit(1).help(activity.flash)
-            } else if media.track.isEmpty {
-              Image(systemName: "eye.fill")
-            } else {
-              Text(media.track).lineLimit(1).font(.caption.bold()).help(media.track)
-            }
-          }.foregroundStyle(accent).frame(width: 57).padding(.leading, 6)
-          Spacer(minLength: m.gap)
-        }
-        if m.expanded {
-          icon(m.pinned ? "pin.fill" : "pin", "Épingler") { m.pinned.toggle() }.foregroundStyle(
-            m.pinned ? accent : Color.white.opacity(0.7))
-          icon("chevron.up", "Replier") { m.show(false) }
-        } else {
-          Text(m.finished ? "Fin" : m.clock.end != nil ? m.clock.label : m.charge).monospacedDigit()
-            .frame(width: 63)
-        }
-      }.padding(.horizontal, m.expanded ? 18 : 0).frame(height: m.top + 4).contentShape(Rectangle())
-        .onTapGesture {
-          if !m.expanded {
-            m.show(true)
-            m.pinned = true
-          }
-        }
-      if m.expanded {
-        HStack(spacing: 4) {
-          ForEach(arranged, id: \.self) { i in
-            if !hiddenTab(i) || i == 8 || i == 0 {
-              icon(symbols[i], labels[i]) { m.page = i }.frame(width: 30, height: 30).background(
-                m.page == i ? accent : .clear, in: Capsule()
-              ).foregroundStyle(m.page == i ? Color.black : Color.white.opacity(0.75))
-                .onDrag {
-                  dragging = i
-                  return NSItemProvider(object: ("Titt-tab-" + String(i)) as NSString)
-                }
-                .onDrop(of: [UTType.text], isTargeted: nil) { _ in
-                  guard dragging != nil else { return false }
-                  rearrange(i)
-                  return true
-                }
-            }
-          }
-          Spacer()
-          Text(labels[m.page]).bold().foregroundStyle(accent)
-        }.padding(.horizontal, 18).padding(.bottom, 10)
-        content.id(m.page).onDisappear { media.adjusting = false }.padding(.horizontal, 14).padding(
-          .bottom, 14
-        ).frame(height: 224)
-      }
-    }.font(.system(size: 13, design: .rounded)).foregroundStyle(.white).tint(accent)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-      .background {
-        if glass && m.expanded {
-          Rectangle().fill(.ultraThinMaterial).overlay(.black.opacity(0.55))
-        } else {
-          Color.black
+          content.id(m.page).onDisappear { media.adjusting = false }
+            .padding(.horizontal, 32).padding(.bottom, m.page == 0 ? 17 : 13)
+            .frame(width: m.panelSize.width, height: max(0, m.panelSize.height - m.top - 52))
+            .transition(
+              reduceMotion
+                ? .identity
+                : .opacity.combined(
+                  with: .modifier(active: RevealBlur(radius: 5), identity: RevealBlur(radius: 0))
+                ).combined(with: .scale(scale: 0.96, anchor: .top)))
         }
       }
-      .clipShape(
-        UnevenRoundedRectangle(
-          bottomLeadingRadius: m.expanded ? 26 : 13, bottomTrailingRadius: m.expanded ? 26 : 13)
+      .frame(
+        width: m.expanded ? m.panelSize.width : m.gap + 158,
+        height: m.expanded ? m.panelSize.height - 48 : m.top + 4, alignment: .top
       )
-      .overlay { if drop { RoundedRectangle(cornerRadius: 20).stroke(accent, lineWidth: 3) } }
-      .onHover { inside in
-        pending?.cancel()
-        if inside && !hover || !inside && m.pinned { return }
-        let work = DispatchWorkItem {
-          if inside && !m.expanded { m.show(true) }
-          if !inside && !m.pinned && !drop && m.expanded { m.show(false) }
-        }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? 0.13 : 0.55), execute: work)
+      .background { PanelSurface(expanded: m.expanded) }
+      .clipShape(NotchShape(radius: m.expanded ? 35 : 13))
+      .overlay { if drop { NotchShape(radius: 30).stroke(.blue, lineWidth: 3) } }
+      if m.expanded {
+        navigator.transition(.opacity.combined(with: .scale(scale: 0.86, anchor: .top)))
       }
-      .onDrop(of: [UTType.fileURL], isTargeted: $drop) { providers in
+    }
+    .font(.system(size: 13)).foregroundStyle(.white).tint(accent)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .animation(motion, value: m.expanded).animation(motion, value: m.page)
+    .animation(motion, value: m.panelSize)
+    .onHover { inside in
+      hovering = inside
+      pending?.cancel()
+      if inside && !hover || !inside && m.pinned { return }
+      let work = DispatchWorkItem {
+        guard hovering == inside else { return }
+        if inside && !m.expanded { m.show(true) }
+        if !inside && !m.pinned && !drop && m.expanded { m.show(false) }
+      }
+      pending = work
+      DispatchQueue.main.asyncAfter(
+        deadline: .now() + (inside ? openDelay : closeDelay), execute: work)
+    }
+    .onDrop(of: [UTType.fileURL], isTargeted: $drop) { providers in
+      m.page = 3
+      m.show(true)
+      m.pinned = true
+      let temporary = trayTab == 1
+      if !temporary { trayTab = 0 }
+      for provider in providers {
+        provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+          if let data, let u = URL(dataRepresentation: data, relativeTo: nil) {
+            DispatchQueue.main.async { m.add(u, temporary: temporary) }
+          }
+        }
+      }
+      return true
+    }
+    .onChange(of: drop) { _, inside in
+      if inside && !m.expanded {
         m.page = 3
         m.show(true)
-        m.pinned = true
-        for provider in providers {
-          provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
-            if let data, let u = URL(dataRepresentation: data, relativeTo: nil) {
-              DispatchQueue.main.async { m.add(u) }
-            }
+      }
+    }
+    .environment(\.colorScheme, .dark)
+    .contextMenu {
+      Button("Modifier les widgets…") { m.preferences(2) }
+      Button("Réglages…") { m.preferences(0) }
+      Button("Quitter Titt") { NSApp.terminate(nil) }
+    }
+  }
+  var header: some View {
+    HStack(spacing: 0) {
+      if m.expanded {
+        icon("gearshape", "Réglages") { m.preferences(0) }.foregroundStyle(.secondary)
+        if m.page == 1 {
+          icon(m.musicOptions ? "sidebar.right" : "slider.horizontal.3", "Lecteurs et playlists") {
+            m.musicOptions.toggle()
+            m.resize()
           }
         }
-        return true
+        Spacer()
+        icon(m.pinned ? "pin.fill" : "pin", "Épingler") { m.pinned.toggle() }.foregroundStyle(
+          m.pinned ? accent : .secondary)
+        icon("chevron.up", "Replier") { m.show(false) }
+      } else {
+        Group {
+          if let n = activity.current {
+            Text(n.text).lineLimit(1).font(.caption2).help(n.text)
+          } else if !media.track.isEmpty {
+            Cover(url: media.playback.artworkURL, size: 22).help(media.track)
+          } else {
+            Image(systemName: "eye.fill").foregroundStyle(accent)
+          }
+        }.frame(width: 64)
+        Spacer(minLength: m.gap)
+        Group {
+          if m.finished || m.clock.end != nil {
+            Text(m.finished ? "Fin" : m.clock.label).foregroundStyle(.orange)
+          } else if let alarm = m.alarms.min(by: { $0.end < $1.end }) {
+            Text(alarm.end, style: .timer)
+          } else if !media.track.isEmpty {
+            PlayingMark(playing: media.playback.playing == true)
+          } else {
+            Text(m.charge)
+          }
+        }.monospacedDigit().frame(width: 64)
       }
-      .environment(\.colorScheme, .dark).contextMenu {
-        Button("Personnaliser") {
-          m.page = 8
+    }.padding(.horizontal, m.expanded ? 36 : 14).frame(height: m.top + 4).contentShape(Rectangle())
+      .onTapGesture {
+        if !m.expanded {
+          if let n = activity.current { m.page = n.page }
           m.show(true)
           m.pinned = true
         }
-        Button("Quitter Titt") { NSApp.terminate(nil) }
       }
+      .gesture(
+        DragGesture(minimumDistance: 16).onEnded { v in
+          guard gestures else { return }
+          if abs(v.translation.width) > abs(v.translation.height) {
+            media.perform(v.translation.width > 0 ? .previous : .next)
+          } else {
+            m.show(v.translation.height > 0)
+          }
+        })
+  }
+  var navigator: some View {
+    let visible = arranged.filter { !hiddenTab($0) || $0 == 0 || $0 == 8 }
+    let primary = visible.filter { [0, 1, 2, 3, 6, 12, m.page].contains($0) }
+    return HStack(spacing: 4) {
+      ForEach(primary, id: \.self) { i in
+        Button {
+          m.page = i
+        } label: {
+          HStack(spacing: 5) {
+            Image(systemName: symbols[i]).font(.system(size: 12, weight: .medium))
+            if m.page == i {
+              Text(labels[i]).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            }
+          }.padding(.horizontal, m.page == i ? 10 : 6).frame(minWidth: 26, minHeight: 26)
+            .background {
+              if m.page == i {
+                Capsule().fill(.white.opacity(0.17)).matchedGeometryEffect(
+                  id: "tab", in: navigation)
+              }
+            }
+            .foregroundStyle(m.page == i ? .white : .white.opacity(0.61)).contentShape(Capsule())
+        }.buttonStyle(.plain).accessibilityLabel(labels[i]).help(labels[i])
+          .onDrag {
+            dragging = i
+            return NSItemProvider(object: ("Titt-tab-" + String(i)) as NSString)
+          }
+          .onDrop(of: [UTType.text], isTargeted: nil) { _ in
+            guard dragging != nil else { return false }
+            rearrange(i)
+            return true
+          }
+      }
+      Menu {
+        ForEach(visible.filter { !primary.contains($0) }, id: \.self) { i in
+          Button {
+            m.page = i
+          } label: {
+            Label(labels[i], systemImage: symbols[i])
+          }
+        }
+        Divider()
+        Button("Modifier les widgets…") { m.preferences(2) }
+      } label: {
+        Image(systemName: "ellipsis").frame(width: 26, height: 24).contentShape(Rectangle())
+      }
+      .menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize().help("Autres panneaux")
+    }.padding(4).background(.black.opacity(glass ? 0.72 : 1), in: Capsule())
+      .overlay(Capsule().stroke(.white.opacity(0.12), lineWidth: 1)).shadow(
+        color: .black.opacity(0.20), radius: 5, y: 2
+      )
+      .fixedSize()
+  }
+  var home: some View {
+    let ids = [left, right, third, fourth].filter { $0 != 0 }
+    return GeometryReader { geo in
+      HStack(spacing: 0) {
+        if ids.isEmpty {
+          Button("Choisir mes widgets") { m.preferences(2) }.frame(
+            maxWidth: .infinity, maxHeight: .infinity)
+        }
+        ForEach(ids.indices, id: \.self) { index in
+          let weights = ids.map { value -> CGFloat in
+            switch value {
+            case 1: return 1.22
+            case 7: return 0.88
+            case 6: return 1.16
+            default: return 1
+            }
+          }
+          let ratio =
+            ids.count == 2
+            ? (index == 0 ? split : 1 - split) : weights[index] / weights.reduce(0, +)
+          homeWidget(ids[index]).padding(.horizontal, 10)
+            .frame(
+              width: max(1, (geo.size.width - CGFloat(ids.count - 1)) * ratio),
+              height: geo.size.height
+            )
+            .clipped()
+          if index != ids.count - 1 { Divider().frame(width: 1).padding(.vertical, 8) }
+        }
+      }
+    }
   }
   @ViewBuilder var content: some View {
     switch m.page {
-    case 0:
-      HStack(spacing: 10) {
-        homeWidget(left)
-        homeWidget(right)
+    case 0: home
+    case 1:
+      if m.musicOptions {
+        MusicDashboard(media: media)
+      } else {
+        MusicCard(media: media, compact: false) {
+          m.musicOptions = true
+          m.resize()
+        }
       }
-    case 1: MusicDashboard(media: media)
     case 9: Activities(activity: activity)
     case 10: Console(shell: m.shell)
     case 11: Conversations()
-    case 12: AgentSetup()
+    case 12: AgentSetup(activity: activity)
     case 2: agenda
     case 3: Tray(m: m)
     case 4: FocusView(m: m, toggle: toggleTimer)
     case 5:
       HStack {
         VStack(alignment: .leading) {
-          Text("Notes locales").bold()
+          HStack {
+            Text("Notes locales").bold()
+            Spacer()
+            icon("arrow.up.left.and.arrow.down.right", "Éditeur") { m.openEditor(false) }
+          }
           TextEditor(text: $note).scrollContentBackground(.hidden)
         }.tile()
         VStack(alignment: .leading) {
@@ -189,9 +314,15 @@ struct Root: View {
             if !v { m.clips = [] }
           }
           if clips {
-            Button("Effacer") { m.clips = [] }
+            HStack {
+              TextField("Rechercher", text: $search)
+              Button("Effacer") { m.clips = [] }
+            }
             ScrollView {
-              ForEach(m.clips, id: \.self) { s in
+              ForEach(
+                m.clips.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) },
+                id: \.self
+              ) { s in
                 Button {
                   NSPasteboard.general.clearContents()
                   NSPasteboard.general.setString(s, forType: .string)
@@ -201,12 +332,12 @@ struct Root: View {
               }
             }
           } else {
-            Text("Optionnel · 15 extraits en mémoire. Peut inclure des données sensibles.")
+            Text("Optionnel · 50 extraits en mémoire. Peut inclure des données sensibles.")
               .foregroundStyle(.secondary)
           }
         }.tile()
       }
-    case 6: Prompter()
+    case 6: Prompter { m.openEditor(true) }
     case 7: Mirror()
     default: settings
     }
@@ -214,7 +345,7 @@ struct Root: View {
   @ViewBuilder func homeWidget(_ index: Int) -> some View {
     switch index {
     case 2: agenda
-    case 3: Tasks(m: m)
+    case 3: Tasks(m: m, compact: true)
     case 4:
       VStack(alignment: .leading) {
         Text("Notes").bold()
@@ -231,116 +362,45 @@ struct Root: View {
           }
         }
       }.tile()
-    default:
-      VStack(spacing: 8) {
-        music
-        HStack {
-          Image(systemName: "timer")
-          Text(m.clock.label).monospacedDigit()
-          Spacer()
-          Button(m.clock.end == nil ? "Démarrer" : "Pause") { toggleTimer() }
-          icon("arrow.up.right", "Focus") { m.page = 4 }
-        }.padding(.horizontal, 12).frame(height: 46).background(
-          .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 15))
-      }
-
+    case 6: DialTimer(m: m, toggle: toggleTimer)
+    case 7: Meters(battery: m.power?.percent)
+    case 8: LocalShortcuts()
+    default: HomeMusic(media: media) { m.page = 1 }
     }
   }
   func toggleTimer() {
     if m.clock.end == nil {
       m.start(m.clock.remaining == 0 ? 1500 : m.clock.remaining)
     } else {
+      m.advance(Date())
       m.clock.end = nil
       m.persist()
     }
   }
-  var music: some View { MusicCard(media: media, compact: true) { m.page = 1 } }
   var agenda: some View { AgendaView(m: m, compact: m.page != 2) }
-  func widgetPicker(_ label: String, _ value: Binding<Int>) -> some View {
-    Picker(label, selection: value) {
-      ForEach(1...5, id: \.self) { i in
-        Text(["", "Musique", "Agenda", "Tâches", "Notes", "Fichiers"][i]).tag(i)
-      }
-    }
-  }
   var settings: some View {
     HStack {
-      VStack(alignment: .leading, spacing: 9) {
-        HStack {
-          ForEach(colors.indices, id: \.self) { i in
-            Button {
-              tint = i
-            } label: {
-              Circle().fill(colors[i]).frame(width: 21, height: 21).overlay {
-                if tint == i { Image(systemName: "checkmark").foregroundStyle(.black) }
-              }
-            }.buttonStyle(.plain)
-          }
-        }
-        Toggle("Survol pour ouvrir", isOn: $hover)
-        Toggle("Fond translucide", isOn: $glass)
-        Toggle("Ouvrir à la connexion", isOn: $startup).onChange(of: startup) { _, on in
-          do {
-            if on {
-              try SMAppService.mainApp.register()
-            } else {
-              try SMAppService.mainApp.unregister()
-            }
-            warning = ""
-          } catch { warning = "Vérifie les éléments d’ouverture." }
-        }
-        Text(warning.isEmpty ? "Titt 0.2.0 · Apple Silicon" : warning).foregroundStyle(.secondary)
-        Button("Quitter Titt") { NSApp.terminate(nil) }
+      VStack(alignment: .leading, spacing: 12) {
+        Text("Titt").font(.title2.bold())
+        Toggle("Ouvrir au survol", isOn: $hover)
+        Toggle("Liquid Glass", isOn: $glass)
+        Button("Tous les réglages…") { m.preferences(0) }
+        Button("Modifier les widgets…") { m.preferences(2) }
       }.tile()
-      VStack(alignment: .leading) {
-        ScrollView {
-          VStack(alignment: .leading, spacing: 10) {
-            Picker("Écran", selection: $display) {
-              Text("Automatique").tag("")
-              ForEach(NSScreen.screens, id: \.self) { Text($0.localizedName).tag($0.localizedName) }
-            }.onChange(of: display) { _, _ in m.resize() }
-            Text("Accueil").bold()
-            widgetPicker("Gauche", $left)
-            widgetPicker("Droite", $right)
-            Button("Permuter les colonnes") {
-              let tmp = left
-              left = right
-              right = tmp
-            }
-            Text("Glisse les icônes de la barre pour les réordonner.").font(.caption)
-              .foregroundStyle(.secondary)
-            ForEach(arranged.filter { $0 != 8 && $0 != 0 }, id: \.self) { i in
-              Toggle(
-                labels[i],
-                isOn: Binding(
-                  get: { !hiddenTab(i) },
-                  set: { v in
-                    var ids = Set(hidden.split(separator: ",").compactMap { Int($0) })
-                    if v { ids.remove(i) } else { ids.insert(i) }
-                    hidden = ids.sorted().map(String.init).joined(separator: ",")
-                  }))
-            }
-            Button("Rétablir la disposition") {
-              order = ""
-              hidden = ""
-              left = 1
-              right = 2
-            }
-          }.padding(.trailing, 8)
-        }
-      }.tile()
+      LocalShortcuts()
     }
   }
 }
 struct Tasks: View {
   @ObservedObject var m: Model
+  var compact = false
   @ViewState var draft = ""
   var body: some View {
     VStack {
       HStack {
         Text("À faire").bold()
         Spacer()
-        Menu("Terminées (\(m.completed.count))") {
+        Menu("✓ \(m.completed.count)") {
           ForEach(Array(m.completed.enumerated()), id: \.offset) { i, item in
             Button("Rétablir · " + item) {
               if m.completed.indices.contains(i) { m.tasks.append(m.completed.remove(at: i)) }
@@ -377,6 +437,8 @@ struct Tasks: View {
           }
         }
       }
-    }.tile()
+    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .padding(compact ? 4 : 14).background(
+        .white.opacity(compact ? 0 : 0.075), in: RoundedRectangle(cornerRadius: 17))
   }
 }

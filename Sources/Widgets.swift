@@ -1,96 +1,165 @@
 import AVFoundation
+import QuickLook
 import SwiftUI
 
 struct Tray: View {
   @ObservedObject var m: Model
   @ViewState var feedback = ""
-  @ViewState var downloads = false
+  @AppStorage("trayTab") var tab = 0
+  @ViewState var preview: URL?
   @ViewState var recent = [String]()
+  var items: [String] {
+    switch tab {
+    case 1: return m.tray
+    case 2: return m.files.filter { m.favorites.contains($0) }
+    case 3: return recent
+    default: return m.files
+    }
+  }
   func refresh() {
-    let root = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-    do {
-      recent = try FileManager.default.contentsOfDirectory(
-        at: root, includingPropertiesForKeys: [.contentModificationDateKey],
-        options: .skipsHiddenFiles
-      ).map {
-        (
-          $0,
-          (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-            ?? Date.distantPast
+    DispatchQueue.global(qos: .utility).async {
+      let root = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+      do {
+        let paths = try FileManager.default.contentsOfDirectory(
+          at: root, includingPropertiesForKeys: [.contentModificationDateKey],
+          options: .skipsHiddenFiles
         )
-      }.sorted { $0.1 > $1.1 }.prefix(15).map { $0.0.path }
-      feedback = ""
-    } catch { feedback = error.localizedDescription }
+        .filter { !downloadPartial($0.lastPathComponent) }
+        .map {
+          (
+            $0,
+            (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+              ?? .distantPast
+          )
+        }
+        .sorted { $0.1 > $1.1 }.prefix(50).map { $0.0.path }
+        DispatchQueue.main.async {
+          recent = paths
+          feedback = ""
+        }
+      } catch {
+        DispatchQueue.main.async {
+          recent = []
+          feedback = "Téléchargements inaccessible."
+        }
+      }
+    }
   }
   var body: some View {
-    VStack {
-      HStack {
-        ForEach(["Poche", "Téléchargements"], id: \.self) { name in
-          let selected = (name == "Poche") != downloads
-          Button(name) {
-            downloads = name != "Poche"
-            if downloads { refresh() }
-          }.buttonStyle(.plain).padding(.horizontal, 10).padding(.vertical, 5).background(
-            selected ? Color.white.opacity(0.17) : .clear, in: Capsule())
+    VStack(spacing: 8) {
+      HStack(spacing: 5) {
+        Picker("Fichiers", selection: $tab) {
+          Text("Poche").tag(0)
+          Text("Session").tag(1)
+          Text("Favoris").tag(2)
+          Text("Téléchargements").tag(3)
+        }.pickerStyle(.segmented).labelsHidden().onChange(of: tab) {
+          feedback = ""
+          if tab == 3 { refresh() }
         }
-        Spacer()
-        if downloads {
+        if tab == 3 {
           icon("arrow.clockwise", "Actualiser") { refresh() }
         } else {
-          Button("Ajouter…") {
+          icon("doc.on.clipboard", "Coller des fichiers") {
+            let urls =
+              NSPasteboard.general.readObjects(
+                forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+            if urls.isEmpty { feedback = "Aucun fichier copié." }
+            urls.forEach { add($0) }
+          }
+          icon("plus", "Ajouter…") {
             m.pinned = true
-            let p = NSOpenPanel()
-            p.allowsMultipleSelection = true
-            p.canChooseDirectories = true
-            p.begin { result in if result == .OK { p.urls.forEach { m.add($0) } } }
+            let picker = NSOpenPanel()
+            picker.allowsMultipleSelection = true
+            picker.canChooseDirectories = true
+            picker.begin { if $0 == .OK { picker.urls.forEach { add($0) } } }
           }
         }
       }
-      if !feedback.isEmpty { Text(feedback).lineLimit(1) }
-      if !downloads && m.files.isEmpty {
+      if !feedback.isEmpty { Text(feedback).lineLimit(1).font(.caption) }
+      if items.isEmpty {
         Spacer()
         Label(
-          "Dépose des fichiers ici pour les garder à portée de main",
-          systemImage: "tray.and.arrow.down"
+          [
+            "Dépose des fichiers pour retrouver leurs liens au prochain lancement.",
+            "Ces références disparaissent quand Titt quitte.",
+            "Marque un fichier avec l’étoile pour le retrouver ici.", "Aucun fichier récent.",
+          ][tab], systemImage: "tray.and.arrow.down"
         ).foregroundStyle(.secondary)
         Spacer()
-      }
-      ScrollView {
-        LazyVStack {
-          ForEach(downloads ? recent : m.files, id: \.self) { path in
-            let u = URL(fileURLWithPath: path)
-            HStack {
-              Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(
-                width: 24, height: 24)
-              Text(u.lastPathComponent).lineLimit(1).truncationMode(.middle).help(path)
-              Spacer()
-              if FileManager.default.fileExists(atPath: path) {
-                icon("folder", "Afficher dans le Finder") {
-                  NSWorkspace.shared.activateFileViewerSelecting([u])
-                }
-                icon("airplayaudio", "AirDrop") {
-                  m.pinned = true
-                  NSSharingService(named: .sendViaAirDrop)?.perform(withItems: [u])
-                }
-                Menu("Convertir") {
-                  ForEach(["png", "jpeg", "pdf", "txt", "mp4"], id: \.self) { format in
-                    Button(format.uppercased()) { convert(u, format) }
-                  }
-                }.fixedSize()
-              } else {
-                Text("Introuvable").foregroundStyle(.orange)
-              }
-              if downloads {
-                icon("plus", "Garder") { m.add(u) }
-              } else {
-                icon("xmark", "Retirer de la poche") { m.files.removeAll { $0 == path } }
-              }
-            }.contentShape(Rectangle()).onTapGesture(count: 2) { NSWorkspace.shared.open(u) }.onDrag
-            { NSItemProvider(object: u as NSURL) }
+      } else {
+        ScrollView {
+          LazyVStack(spacing: 4) {
+            ForEach(items, id: \.self) { path in row(path) }
           }
         }
       }
-    }.tile()
+    }.tile().quickLookPreview($preview).onAppear { if tab == 3 { refresh() } }
+  }
+  func add(_ url: URL) {
+    m.add(url, temporary: tab == 1)
+    if tab == 2 { m.favorites.insert(url.path) }
+    feedback = ""
+  }
+  func row(_ path: String) -> some View {
+    let u = URL(fileURLWithPath: path)
+    let favorite = m.favorites.contains(path)
+    return HStack(spacing: 6) {
+      Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(
+        width: 24, height: 24)
+      Text(u.lastPathComponent).lineLimit(1).truncationMode(.middle).help(path)
+      Spacer()
+      if FileManager.default.fileExists(atPath: path) {
+        icon(favorite ? "star.fill" : "star", "Favoris") {
+          if favorite {
+            m.favorites.remove(path)
+          } else {
+            if !m.files.contains(path) { m.add(u) }
+            m.favorites.insert(path)
+          }
+        }.foregroundStyle(favorite ? Color.yellow : Color.white)
+        icon("eye", "Aperçu rapide") {
+          m.pinned = true
+          preview = u
+        }
+        icon("folder", "Afficher dans le Finder") {
+          NSWorkspace.shared.activateFileViewerSelecting([u])
+        }
+        icon("airplayaudio", "AirDrop") {
+          m.pinned = true
+          NSSharingService(named: .sendViaAirDrop)?.perform(withItems: [u])
+        }
+        ShareLink(item: u) { Image(systemName: "square.and.arrow.up") }.buttonStyle(.plain).help(
+          "Partager")
+        Menu {
+          ForEach(["png", "jpeg", "pdf", "txt", "mp4", "zip"], id: \.self) { format in
+            Button(format.uppercased()) { convert(u, format) }
+          }
+        } label: {
+          Image(systemName: "arrow.triangle.2.circlepath")
+        }.fixedSize().help("Convertir ou compresser")
+      } else {
+        Text("Introuvable").foregroundStyle(.orange)
+      }
+      if tab == 3 || tab == 1 {
+        icon("plus", "Garder dans la poche") {
+          m.add(u)
+          feedback = "Ajouté à la poche"
+        }
+      }
+      if tab != 3 {
+        icon("xmark", "Retirer la référence") {
+          if tab == 1 {
+            m.tray.removeAll { $0 == path }
+          } else {
+            if tab == 0 { m.files.removeAll { $0 == path } }
+            m.favorites.remove(path)
+          }
+        }
+      }
+    }.contentShape(Rectangle()).onTapGesture(count: 2) { NSWorkspace.shared.open(u) }.onDrag {
+      NSItemProvider(object: u as NSURL)
+    }
   }
   func convert(_ url: URL, _ format: String) {
     let dest = url.deletingLastPathComponent().appendingPathComponent(
@@ -98,6 +167,9 @@ struct Tray: View {
         + format)
     let process = Process()
     switch format {
+    case "zip":
+      process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+      process.arguments = ["-c", "-k", "--keepParent", url.path, dest.path]
     case "txt":
       process.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
       process.arguments = ["-convert", "txt", "-output", dest.path, url.path]
@@ -132,6 +204,7 @@ struct Prompter: View {
   @ViewState var offset = 0.0
   @ViewState var height = 0.0
   @ViewState var editing = true
+  var edit: () -> Void
   var body: some View {
     VStack {
       if editing {
@@ -166,6 +239,7 @@ struct Prompter: View {
           editing = false
           playing.toggle()
         }.disabled(script.isEmpty)
+        if editing { icon("arrow.up.left.and.arrow.down.right", "Éditeur", edit) }
         if !editing {
           Button("Modifier") {
             voice.stop()
@@ -238,5 +312,42 @@ struct Mirror: View {
           .foregroundStyle(.secondary)
       }
     }.frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+struct LargeEditor: View {
+  let prompter: Bool
+  @AppStorage("note") var note = ""
+  @AppStorage("script") var script = ""
+  @AppStorage("scripts") var scripts = Data()
+  @ViewState var name = ""
+  var saved: [String: String] {
+    (try? JSONDecoder().decode([String: String].self, from: scripts)) ?? [:]
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      if prompter {
+        HStack {
+          Menu("Scripts") {
+            ForEach(saved.keys.sorted(), id: \.self) { key in
+              Button(key) {
+                name = key
+                script = saved[key] ?? ""
+              }
+            }
+          }.fixedSize()
+          TextField("Nom du script", text: $name)
+          Button("Sauver une copie") {
+            var next = saved
+            next[name] = script
+            if let data = try? JSONEncoder().encode(next) { scripts = data }
+          }.disabled(
+            name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saved[name] != nil)
+        }
+      }
+      TextEditor(text: prompter ? $script : $note).font(.title3).padding(10).background(
+        .background, in: RoundedRectangle(cornerRadius: 12))
+      Text("Brouillon enregistré sur ce Mac").font(.caption).foregroundStyle(.secondary)
+    }.padding(20).frame(minWidth: 450, minHeight: 320)
   }
 }

@@ -17,7 +17,8 @@ INSERT INTO chat VALUES (43);
 INSERT INTO chat_message_join VALUES(3,1);
 SQL
 xcrun clang -arch arm64 -mmacosx-version-min=14.0 -c Sources/PTY.c -o build/pty.o
-swiftc -import-objc-header Sources/PTY.h build/pty.o -D DEBUG -target arm64-apple-macosx14.0 -module-cache-path build/cache Sources/*.swift -o build/layout
+xcrun clang -arch arm64 -mmacosx-version-min=14.0 -O2 -c Sources/Meter.c -o build/meter.o
+swiftc -import-objc-header Sources/Bridge.h build/meter.o build/pty.o -D DEBUG -target arm64-apple-macosx14.0 -module-cache-path build/cache Sources/*.swift -o build/layout
 build/layout --smoke
 for i in {0..12}; do test -s "build/view-$i.png"; done
 sips -s format jpeg build/view-0.png --out build/check.jpg >/dev/null
@@ -27,3 +28,8 @@ textutil -convert txt -output build/check.txt build/check.rtf
 grep -q Titt build/check.txt
 test -s build/check.jpg && test -s build/check.pdf
 echo "JPEG PDF TXT OK"
+for i in {0..15}; do test -s "build/settings-$i.png"; done
+ditto -c -k --keepParent build/check.txt build/check.zip
+unzip -tq build/check.zip
+for name in compact music-expanded minimum-{2,3,4,5,12}; do test -s "build/$name.png"; done
+echo "Panneaux, préférences et ZIP OK"
