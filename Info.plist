@@ -5,11 +5,14 @@
 <key>CFBundleExecutable</key><string>Titt</string>
 <key>CFBundleIdentifier</key><string>com.imiximik.titt</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Afficher les événements de vos calendriers et leurs liens de réunion dans Titt.</string>
 <key>NSCameraUsageDescription</key><string>Afficher le miroir à la demande, sans enregistrement.</string>
 <key>NSAppleEventsUsageDescription</key><string>Afficher le morceau en cours dans le lecteur choisi.</string>
+<key>NSMicrophoneUsageDescription</key><string>Faire avancer le prompteur quand vous parlez, sans conserver le son.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Afficher les appareils Bluetooth connectés sur demande.</string>
+<key>NSBluetoothPeripheralUsageDescription</key><string>Afficher les connexions Bluetooth.</string>
 </dict></plist>
