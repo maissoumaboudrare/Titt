@@ -1,7 +1,16 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-base="$HOME/Applications"
+case "${1:-}" in
+  --test-staging)
+    # Strictly local fixture. No home folder, launcher or arbitrary destination.
+    [[ "$PWD" == */build/install-check.??????/release && "$(pwd -P)" == "$PWD" ]] || exit 64
+    [[ -d ./test-target && ! -L ./test-target && -f ./test-target/.fixture ]] || exit 64
+    base="$PWD/test-target"
+    ;;
+  ""|--no-open) base="$HOME/Applications" ;;
+  *) exit 64 ;;
+esac
 target="$base/Titt.app"
 if [[ -d Titt.app ]]; then
   sourceApp=Titt.app
@@ -19,7 +28,7 @@ valid_name "$sourceApp" || { echo "Source invalide."; exit 1; }
 codesign --verify --strict "$sourceApp"
 if [[ -e "$target" || -L "$target" ]]; then
   valid_name "$target" || { echo "Destination occupée. Aucun changement."; exit 1; }
-  if pgrep -x Titt >/dev/null; then echo "Quitte Titt depuis le menu de l’œil."; exit 1; fi
+  if [[ "${1:-}" != --test-staging ]] && pgrep -x Titt >/dev/null; then echo "Quitte Titt depuis le menu de l’œil."; exit 1; fi
 fi
 mkdir -p "$base"
 stage="$(mktemp -d "$base/.Titt-stage.XXXXXX")"
@@ -58,4 +67,4 @@ echo "Contrôle du démarrage, de l’ouverture et du repli…"
 trap - EXIT INT TERM
 rmdir "$stage"
 echo "Installation validée dans $target"
-if [[ "${1:-}" != --no-open ]]; then open "$target"; fi
+if [[ -z "${1:-}" ]]; then open "$target"; fi
