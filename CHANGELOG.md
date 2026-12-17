@@ -1,0 +1,22 @@
+# Journal des modifications
+
+## 0.3.0 · 17 décembre 2026 · préversion
+
+- Nouvelle encoche noire ou en verre, quatre colonnes configurables, barre flottante, gestes, raccourcis et poignées secondaires.
+- Lecteur Deezer Web et intégré, import de liens de playlists à la demande, contrôle de la durée, du volume et des favoris lorsque la page les expose. Prise en charge limitée de Deezer Desktop.
+- Sélection des sorties, réglage séparé de Musique et Spotify et visualisation locale du niveau sonore à la demande. Lecture conditionnelle des niveaux des AirPods.
+- Agenda jour ou sept jours, filtres, édition des événements simples et décompte des réunions.
+- Poche persistante, bac temporaire, favoris, aperçu rapide, partage, ZIP et recherche dans les extraits.
+- Minuteurs simultanés, Pomodoro réglable, chronomètre, tâches rétablissables, notes étendues, scripts et suivi vocal local en français.
+- Session zsh interactive sur pseudo-terminal. Suivi facultatif des sessions Codex et Claude Code, sans approbation automatique par Titt.
+- Nouvelle fenêtre de réglages et installateur avec retour arrière testé. Aucun service Titt, abonnement ou compte supplémentaire.
+
+Les limites et le niveau de validation de chaque fonction figurent dans [la matrice](docs/PARITE.md).
+
+## 0.2.0 · préversion
+
+Treize panneaux, Deezer intégré, demandes d’autorisation des agents, activités, Pomodoro, lecture locale de Messages et restauration à l’installation.
+
+## 0.1.0 · préversion
+
+Première application native, widgets, contrôle des sorties audio et scripts de compilation.
