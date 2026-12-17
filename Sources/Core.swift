@@ -250,3 +250,34 @@ func agentActivity(_ data: Data, agent: String) -> (id: String, text: String)? {
   guard !id.isEmpty else { return nil }
   return (agent + " · " + id, status)
 }
+
+struct ScriptCursor {
+  let words: [String]
+  private(set) var progress: Int
+  var fraction: Double { words.isEmpty ? 0 : Double(progress) / Double(words.count) }
+  private static func tokenize(_ text: String) -> [String] {
+    text.folding(
+      options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")
+    )
+    .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+  }
+  init(_ script: String, from fraction: Double = 0) {
+    words = Self.tokenize(script)
+    progress = Int(Double(words.count) * max(0, min(1, fraction)))
+  }
+  // Partial speech results replace previous hypotheses, so match their suffix in a local window.
+  mutating func follow(_ text: String) {
+    let said = Self.tokenize(String(text.suffix(180)))
+    guard !words.isEmpty, progress < words.count, !said.isEmpty else { return }
+    for count in stride(from: min(5, said.count), through: 1, by: -1) {
+      let suffix = said.suffix(count)
+      if count == 1 && (said.count > 1 || words[progress] != said.last) { continue }
+      for end in (progress + 1)...min(words.count, progress + 14) where end >= count {
+        if words[(end - count)..<end].elementsEqual(suffix) {
+          progress = end
+          return
+        }
+      }
+    }
+  }
+}

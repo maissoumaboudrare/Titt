@@ -17,4 +17,5 @@
 <key>NSBluetoothAlwaysUsageDescription</key><string>Afficher les appareils Bluetooth connectés sur demande.</string>
 <key>NSBluetoothPeripheralUsageDescription</key><string>Afficher les connexions Bluetooth.</string>
 <key>NSAudioCaptureUsageDescription</key><string>Mesurer sur demande le niveau sonore des applications du Mac. Aucun son n’est conservé.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Suivre les mots de votre script en français avec la reconnaissance locale uniquement.</string>
 </dict></plist>

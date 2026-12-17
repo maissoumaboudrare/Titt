@@ -223,21 +223,35 @@ struct Prompter: View {
             .frame(width: g.size.width).fixedSize(horizontal: false, vertical: true)
             .background(GeometryReader { geo in Color.clear.onAppear { height = geo.size.height } })
             .offset(y: 24 - offset)
-        }.clipped().onReceive(Timer.publish(every: 1 / 30, on: .main, in: .common).autoconnect()) {
-          _ in
-          if playing && voice.moving {
-            offset += speed / 30
-            if offset > height + 24 {
+        }.clipped().task(id: playing) {
+          guard playing else { return }
+          var stamp = ProcessInfo.processInfo.systemUptime
+          while !Task.isCancelled {
+            do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            let dt = min(0.1, now - stamp)
+            stamp = now
+            if voice.following {
+              let target = max(0, voice.fraction * height - 28)
+              offset += max(0, target - offset) * min(1, dt * 6)
+            } else if voice.moving {
+              offset += speed * dt
+            }
+            if offset > height + 24 || (voice.following && voice.fraction >= 1) {
               playing = false
+              voice.stop()
               offset = 0
+              break
             }
           }
         }
+        if !voice.error.isEmpty { Text(voice.error).font(.caption).foregroundStyle(.orange) }
       }
       HStack {
         Button(editing ? "Lire" : playing ? "Pause" : "Reprendre") {
           editing = false
           playing.toggle()
+          if !playing { voice.stop() }
         }.disabled(script.isEmpty)
         if editing { icon("arrow.up.left.and.arrow.down.right", "Éditeur", edit) }
         if !editing {
@@ -247,9 +261,19 @@ struct Prompter: View {
             playing = false
             offset = 0
           }
-          Button("Début") { offset = 0 }
-          Button(voice.listening ? "Micro actif" : voice.error.isEmpty ? "Voix" : voice.error) {
-            if voice.listening { voice.stop() } else { voice.start() }
+          Button("Début") {
+            voice.stop()
+            offset = 0
+          }
+          if voice.listening {
+            Button(voice.following ? "Arrêter le suivi" : "Arrêter le micro") { voice.stop() }
+          } else {
+            Menu("Voix") {
+              Button("Niveau sonore") { voice.start() }
+              Button("Suivre les mots · français local") {
+                voice.start(script: script, from: offset / max(1, height))
+              }
+            }.fixedSize().disabled(!playing)
           }
         }
         Spacer()
@@ -257,6 +281,7 @@ struct Prompter: View {
         Slider(value: $speed, in: 6...85).frame(width: 130)
       }
     }.tile().onDisappear { voice.stop() }
+      .onChange(of: voice.error) { if !voice.error.isEmpty { playing = false } }
   }
 }
 final class CameraView: NSView {
