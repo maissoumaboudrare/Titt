@@ -1,47 +1,61 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-target="$HOME/Applications/Titt.app"
+base="$HOME/Applications"
+target="$base/Titt.app"
 if [[ -d Titt.app ]]; then
- sourceApp=Titt.app
+  sourceApp=Titt.app
 else
- bash test.sh
- bash build.sh
- sourceApp=build/Titt.app
+  bash test.sh
+  bash build.sh
+  sourceApp=build/Titt.app
 fi
-codesign --verify --strict "$sourceApp"
 if [[ "$(uname -m)" != arm64 ]]; then echo "Mac Apple Silicon requis."; exit 1; fi
+if (( $(sw_vers -productVersion | cut -d. -f1) < 14 )); then echo "macOS 14 minimum."; exit 1; fi
+valid_name() {
+  [[ ! -L "$1" && -d "$1" && "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist")" == com.imiximik.titt ]]
+}
+valid_name "$sourceApp" || { echo "Source invalide."; exit 1; }
+codesign --verify --strict "$sourceApp"
 if [[ -e "$target" || -L "$target" ]]; then
- if [[ -L "$target" || "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$target/Contents/Info.plist")" != com.imiximik.titt ]]; then
- echo "Une autre application occupe la destination. Aucun changement.";exit 1
- fi
- if pgrep -x Titt >/dev/null; then echo "Quitte Titt avec le menu de l’œil avant la mise à jour.";exit 1;fi
+  valid_name "$target" || { echo "Destination occupée. Aucun changement."; exit 1; }
+  if pgrep -x Titt >/dev/null; then echo "Quitte Titt depuis le menu de l’œil."; exit 1; fi
 fi
-mkdir -p "$HOME/Applications"
-stage="$(mktemp -d "$HOME/Applications/.Titt-stage.XXXXXX")"
+mkdir -p "$base"
+stage="$(mktemp -d "$base/.Titt-stage.XXXXXX")"
+backup=""
+placed=0
+restore() {
+  local result=$?
+  trap - EXIT INT TERM
+  if [[ "$placed" == 1 && -d "$target" ]]; then
+    mv "$target" "$stage/non-validee.app"
+    echo "Copie non validée conservée dans $stage"
+  fi
+  if [[ -n "$backup" && -d "$backup" && ! -e "$target" ]]; then
+    mv "$backup" "$target"
+    echo "Version précédente restaurée."
+  fi
+  rmdir "$stage" 2>/dev/null || true
+  exit "$result"
+}
+trap restore EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 ditto "$sourceApp" "$stage/Titt.app"
 codesign --verify --strict "$stage/Titt.app"
 if [[ -e "$target" ]]; then
- backup="$HOME/Applications/Titt-$(date +%Y%m%d-%H%M%S)-backup.app"
- [[ ! -e "$backup" ]] || exit 1
- mv "$target" "$backup"
- echo "Version précédente conservée dans $backup"
+  backup="$base/Titt-$(date +%Y%m%d-%H%M%S)-$$-backup.app"
+  [[ ! -e "$backup" && ! -L "$backup" ]] || exit 1
+  mv "$target" "$backup"
+  echo "Sauvegarde dans $backup"
 fi
-if ! mv "$stage/Titt.app" "$target"; then
- if [[ -n "${backup:-}" ]];then mv "$backup" "$target";fi
- exit 1
-fi
-rmdir "$stage"
+mv "$stage/Titt.app" "$target"
+placed=1
 codesign --verify --strict "$target"
-echo "Vérification de l’ouverture, du panneau et du repli…"
-if ! "$target/Contents/MacOS/Titt" --verify-launch; then
- if [[ -n "${backup:-}" ]];then
-  mv "$target" "$HOME/Applications/Titt-$(date +%Y%m%d-%H%M%S)-non-validee-$$.app"
-  mv "$backup" "$target"
-  echo "Le test graphique a échoué, version précédente restaurée."
- else
-  echo "Le test graphique a échoué. L’application est conservée dans $target."
- fi
- exit 1
-fi
-open "$target"
+echo "Contrôle du démarrage, de l’ouverture et du repli…"
+"$target/Contents/MacOS/Titt" --verify-launch
+trap - EXIT INT TERM
+rmdir "$stage"
+echo "Installation validée dans $target"
+if [[ "${1:-}" != --no-open ]]; then open "$target"; fi
