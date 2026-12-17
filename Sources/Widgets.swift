@@ -7,6 +7,12 @@ struct Tray: View {
   @ViewState var feedback = ""
   @AppStorage("trayTab") var tab = 0
   @ViewState var preview: URL?
+  @ViewState var addingVideo = false
+  @ViewState var trimming: VideoSelection?
+  struct VideoSelection: Identifiable {
+    let url: URL
+    var id: URL { url }
+  }
   @ViewState var recent = [String]()
   var items: [String] {
     switch tab {
@@ -57,6 +63,10 @@ struct Tray: View {
           feedback = ""
           if tab == 3 { refresh() }
         }
+        icon("arrow.down.circle", "Télécharger une vidéo par lien direct") {
+          m.pinned = true
+          addingVideo = true
+        }
         if tab == 3 {
           icon("arrow.clockwise", "Actualiser") { refresh() }
         } else {
@@ -76,6 +86,33 @@ struct Tray: View {
           }
         }
       }
+      VideoTransferStatus(jobs: m.fileJobs)
+      if !m.conversion.isEmpty {
+        HStack {
+          Text(
+            "Convertir · "
+              + (m.conversion.count == 1
+                ? m.conversion[0].lastPathComponent : "\(m.conversion.count) fichiers")
+          ).lineLimit(1)
+          Spacer()
+          Menu("Format") {
+            ForEach(["png", "jpeg", "pdf", "txt", "mp4", "zip"], id: \.self) { format in
+              Button(format.uppercased()) {
+                let items = m.conversion
+                m.conversion = []
+                convertBatch(items, format)
+              }
+            }
+          }.fixedSize()
+          icon("xmark", "Annuler") { m.conversion = [] }
+        }.padding(7).background(.blue.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+      }
+      if !m.dropMessage.isEmpty {
+        HStack {
+          Text(m.dropMessage).lineLimit(1)
+          icon("xmark", "Fermer") { m.dropMessage = "" }
+        }
+      }
       if !feedback.isEmpty { Text(feedback).lineLimit(1).font(.caption) }
       if items.isEmpty {
         Spacer()
@@ -84,7 +121,7 @@ struct Tray: View {
             "Dépose des fichiers pour retrouver leurs liens au prochain lancement.",
             "Ces références disparaissent quand Titt quitte.",
             "Marque un fichier avec l’étoile pour le retrouver ici.", "Aucun fichier récent.",
-          ][tab], systemImage: "tray.and.arrow.down"
+          ][(0...3).contains(tab) ? tab : 0], systemImage: "tray.and.arrow.down"
         ).foregroundStyle(.secondary)
         Spacer()
       } else {
@@ -94,7 +131,16 @@ struct Tray: View {
           }
         }
       }
-    }.tile().quickLookPreview($preview).onAppear { if tab == 3 { refresh() } }
+    }.tile().quickLookPreview($preview).onAppear {
+      if !(0...3).contains(tab) { tab = 0 }
+      if tab == 3 && !testing { refresh() }
+    }.sheet(isPresented: $addingVideo) {
+      VideoLinkEditor { raw in m.fileJobs.download(raw) { url in m.videoSaved(url) } }
+    }.sheet(item: $trimming) { item in
+      VideoTrimEditor(url: item.url) { video, cut in
+        m.fileJobs.trim(item.url, video: video, cut: cut) { url in m.videoSaved(url) }
+      }
+    }
   }
   func add(_ url: URL) {
     m.add(url, temporary: tab == 1)
@@ -118,6 +164,12 @@ struct Tray: View {
             m.favorites.insert(path)
           }
         }.foregroundStyle(favorite ? Color.yellow : Color.white)
+        if VideoLink.extensions.contains(u.pathExtension.lowercased()) {
+          icon("scissors", "Découper la vidéo") {
+            m.pinned = true
+            trimming = VideoSelection(url: u)
+          }
+        }
         icon("eye", "Aperçu rapide") {
           m.pinned = true
           preview = u
@@ -133,7 +185,7 @@ struct Tray: View {
           "Partager")
         Menu {
           ForEach(["png", "jpeg", "pdf", "txt", "mp4", "zip"], id: \.self) { format in
-            Button(format.uppercased()) { convert(u, format) }
+            Button(format.uppercased()) { convertBatch([u], format) }
           }
         } label: {
           Image(systemName: "arrow.triangle.2.circlepath")
@@ -161,7 +213,14 @@ struct Tray: View {
       NSItemProvider(object: u as NSURL)
     }
   }
-  func convert(_ url: URL, _ format: String) {
+  func convertBatch(_ items: [URL], _ format: String, _ index: Int = 0, _ count: Int = 0) {
+    guard index < items.count else {
+      feedback =
+        "\(count) sur \(items.count) ajouté(s) à la poche"
+        + (count < items.count ? " · format ou accès incompatible" : "")
+      return
+    }
+    let url = items[index]
     let dest = url.deletingLastPathComponent().appendingPathComponent(
       url.deletingPathExtension().lastPathComponent + "-" + UUID().uuidString.prefix(6) + "."
         + format)
@@ -182,18 +241,17 @@ struct Tray: View {
       process.executableURL = URL(fileURLWithPath: "/usr/bin/sips")
       process.arguments = ["-s", "format", format, url.path, "--out", dest.path]
     }
-    feedback = "Conversion en cours…"
+    feedback = "Conversion · \(index+1) / \(items.count)"
     process.terminationHandler = { p in
       DispatchQueue.main.async {
-        if p.terminationStatus == 0 && FileManager.default.fileExists(atPath: dest.path) {
-          m.add(dest)
-          feedback = "Ajouté à la poche"
-        } else {
-          feedback = "Conversion impossible pour ce fichier"
-        }
+        let ok = p.terminationStatus == 0 && FileManager.default.fileExists(atPath: dest.path)
+        if ok { m.add(dest) }
+        convertBatch(items, format, index + 1, count + (ok ? 1 : 0))
       }
     }
-    do { try process.run() } catch { feedback = error.localizedDescription }
+    do { try process.run() } catch {
+      DispatchQueue.main.async { convertBatch(items, format, index + 1, count) }
+    }
   }
 }
 struct Prompter: View {

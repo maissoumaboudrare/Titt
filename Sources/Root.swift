@@ -48,7 +48,9 @@ struct Root: View {
     dragging = nil
   }
   @ViewState private var pending: DispatchWorkItem?
-  @ViewState private var drop = false
+  @ViewState private var target: FileTarget?
+  @ViewState private var returnPage: Int?
+  var drop: Bool { target != nil }
   @AppStorage("hover") var hover = true
   @AppStorage("glass") var glass = false
   @AppStorage("tint") var tint = 0
@@ -75,7 +77,13 @@ struct Root: View {
       VStack(spacing: 0) {
         header
         if m.expanded {
-          content.id(m.page).onDisappear { media.adjusting = false }
+          Group {
+            if let target {
+              FileDestinations(selected: target, temporary: trayTab == 1)
+            } else {
+              content.id(m.page).onDisappear { media.adjusting = false }
+            }
+          }.animation(motion, value: target)
             .padding(.horizontal, 32).padding(.bottom, m.page == 0 ? 17 : 13)
             .frame(width: m.panelSize.width, height: max(0, m.panelSize.height - m.top - 52))
             .transition(
@@ -118,27 +126,10 @@ struct Root: View {
       DispatchQueue.main.asyncAfter(
         deadline: .now() + (inside ? openDelay : closeDelay), execute: work)
     }
-    .onDrop(of: [UTType.fileURL], isTargeted: $drop) { providers in
-      m.page = 3
-      m.show(true)
-      m.pinned = true
-      let temporary = trayTab == 1
-      if !temporary { trayTab = 0 }
-      for provider in providers {
-        provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
-          if let data, let u = URL(dataRepresentation: data, relativeTo: nil) {
-            DispatchQueue.main.async { m.add(u, temporary: temporary) }
-          }
-        }
-      }
-      return true
-    }
-    .onChange(of: drop) { _, inside in
-      if inside && !m.expanded {
-        m.page = 3
-        m.show(true)
-      }
-    }
+    .onDrop(
+      of: [UTType.fileURL],
+      delegate: NotchFileDrop(m: m, target: $target, returnPage: $returnPage, tab: $trayTab)
+    )
     .environment(\.colorScheme, .dark)
     .contextMenu {
       Button("Modifier les widgets…") { m.preferences(2) }

@@ -151,7 +151,9 @@ for screen in screens {
     check(g.frame(false).width < g.frame(true).width, "compact")
     let preview = g.frame(false, peeking: true)
     check(preview.midX == screen.midX && preview.maxY == screen.maxY, "preview position")
-    check(preview.width > g.frame(false).width && preview.width < g.frame(true).width && preview.height == g.top + 10, "preview geometry")
+    check(
+      preview.width > g.frame(false).width && preview.width < g.frame(true).width
+        && preview.height == g.top + 10, "preview geometry")
     check(g.frame(true, peeking: true) == g.frame(true), "expansion cancels preview")
   }
 }
@@ -177,4 +179,43 @@ check(cursor.progress == 5, "unrelated speech")
 cursor.follow("Il fait beau ici")
 check(cursor.fraction == 1, "end of script")
 check(ScriptCursor("").fraction == 0, "empty script")
+
+let video = try VideoLink(" https://videos.example/a.mp4?token=redacted ")
+for raw in [
+  "file:///tmp/1.mov", "ftp://host/movie.mp4", "http://host/example", "https://a@host/1.mp4",
+  "data:video/mp4,abc", "",
+] {
+  check((try? VideoLink(raw)) == nil, "reject video URL")
+}
+check(
+  !video.redirected(to: URL(string: "http://videos.example/m.mp4")!, from: nil), "https downgrade")
+check(video.redirected(to: URL(string: "https://cdn.example/a")!, from: nil), "https redirect")
+let videoResponse = { (code: Int, mime: String) in
+  HTTPURLResponse(
+    url: video.url, statusCode: code, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": mime])!
+}
+check((try? video.fileExtension(videoResponse(200, "video/mp4"))) == "mp4", "MIME")
+check((try? video.fileExtension(videoResponse(200, "video/quicktime"))) == "mov", "MOV")
+check((try? video.fileExtension(videoResponse(200, "text/html"))) == nil, "HTML")
+check((try? video.fileExtension(videoResponse(404, "video/mp4"))) == nil, "HTTP status")
+check(VideoLink.hasMediaHeader(Data([0, 0, 0, 32] + Array("ftyp".utf8))), "header")
+check(
+  !VideoLink.hasMediaHeader(Data("<html>..".utf8)) && !VideoLink.hasMediaHeader(Data()), "malformed"
+)
+check(!VideoLink.fileName(video.url, ext: "mp4").contains("token"), "discard parameters")
+check(VideoTransfer(received: 1, expected: 4).fraction == 0.25, "progress")
+check(VideoTransfer(received: 2, expected: -1).fraction == nil, "unknown progress")
+check(VideoTransfer(received: 3, expected: 2).fraction == 1, "bounded progress")
+for (start, end) in [(-1.0, 1.0), (1, 1), (2, 1), (0, 11), (.nan, 5), (1, .infinity)] {
+  check((try? VideoCut(start: start, end: end, duration: 10)) == nil, "invalid trim")
+}
+check((try? VideoCut(start: 0, end: 10, duration: 10)) != nil, "whole clip")
+for (x, y, expected) in [
+  (0, 2, FileTarget.pocket), (360, 20, .pocket), (90, 100, .pocket), (360, 150, .airDrop),
+  (610, 111, .convert), (700, 325, .pocket),
+] {
+  check(
+    FileTarget.at(x: CGFloat(x), y: CGFloat(y), width: 720, top: 34, height: 348) == expected,
+    "drop hit test")
+}
 print("\(n) checks passed")

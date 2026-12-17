@@ -280,6 +280,7 @@ let app = NSApplication.shared
       try render("music-" + name, model.panelSize)
     }
     model.media.clear()
+    try snapshot(FileDestinations(selected:.airDrop,temporary:false).preferredColorScheme(.dark).padding(18).background(.black), CGSize(width:660,height:210), "drop-zones")
     for player in [Player.chrome, .safari, .music] {
       let code = player.web ? player.browserScript : player.nativeSnapshotScript
       try code.write(toFile: "build/\(player.id!).applescript", atomically: true, encoding: .utf8)

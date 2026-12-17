@@ -32,6 +32,13 @@ final class Model: ObservableObject {
   let media = Media()
   let activity = Activity()
   let shell = Shell()
+  let fileJobs = FileJobs()
+  @Published var conversion = [URL]()
+  @Published var dropMessage = ""
+  func videoSaved(_ url: URL) {
+    add(url)
+    activity.post("Vidéo prête", priority: 5, page: 3)
+  }
   @Published var cycle = FocusCycle()
   @Published var stopwatch = restored("stopwatch", Stopwatch()) {
     didSet { saveLocal(stopwatch, "stopwatch") }
