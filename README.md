@@ -9,7 +9,7 @@ Sur un Mac avec Xcode récent et les outils de développement Apple, lancer dans
 ~~~sh
 git clone https://github.com/maissoumaboudrare/Titt.git
 cd Titt
-./Installer.command
+bash Installer.command
 ~~~
 
 Le script teste et compile dans build, signe localement, copie Titt dans ~/Applications et l’ouvre. Aucun compte développeur requis. Pour une mise à jour, quitter Titt, déplacer l’ancienne app à la Corbeille et relancer le script depuis les sources mises à jour. Pour désinstaller, désactiver l’ouverture à la connexion, quitter puis retirer l’application. Les préférences locales persistent. Pour les effacer après avoir sauvegardé notes et tâches, quitter puis utiliser la commande « defaults delete com.imiximik.titt ».
@@ -41,8 +41,8 @@ Cette version est indépendante. L’analyse fonctionnelle s’appuie sur la [pr
 
 ## Validation
 
-- ./test.sh vérifie les calculs, le nettoyage des titres, les domaines des réunions et Info.plist.
-- ./render.sh produit des rendus de contrôle dans build avec les réglages locaux. Ces fichiers restent exclus de Git.
-- ./build.sh produit build/Titt.app avec une signature ad hoc, sans notarisation Apple.
+- bash test.sh vérifie les calculs, le nettoyage des titres, les domaines des réunions et Info.plist.
+- bash render.sh produit des rendus de contrôle dans build avec les réglages locaux. Ces fichiers restent exclus de Git.
+- bash build.sh produit build/Titt.app avec une signature ad hoc, sans notarisation Apple.
 
 Avant une version stable, valider dans une session graphique le survol, les écrans et le plein écran, la veille, les autorisations, les changements de morceau, un événement ajouté sur un autre appareil, la caméra, le partage et les conversions. Les tests hors écran ne valident pas ces interactions.
