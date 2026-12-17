@@ -41,7 +41,12 @@ final class Model: ObservableObject {
   @Published var pinned = false
   @Published var page = 0 { didSet { if oldValue != page && expanded { resize() } } }
   @Published var panelSize = CGSize(width: 740, height: 344)
-  @Published var musicOptions = false
+  @Published var musicDetail: MusicDetail = .none {
+    didSet { if expanded && page == 1 && musicDetail != oldValue { resize() } }
+  }
+  @Published var peeking = false {
+    didSet { if peeking != oldValue && !expanded { resize() } }
+  }
   @Published var keyStatus = ""
   @Published var top: CGFloat = 34
   @Published var gap: CGFloat = 200
@@ -127,6 +132,7 @@ final class Model: ObservableObject {
   func show(_ open: Bool) {
     if !open { pinned = false }
     if expanded != open { expanded = open }
+    if peeking { peeking = false }
     resize()
   }
   func start(_ n: Int) {

@@ -149,6 +149,10 @@ for screen in screens {
         "screen placement")
     }
     check(g.frame(false).width < g.frame(true).width, "compact")
+    let preview = g.frame(false, peeking: true)
+    check(preview.midX == screen.midX && preview.maxY == screen.maxY, "preview position")
+    check(preview.width > g.frame(false).width && preview.width < g.frame(true).width && preview.height == g.top + 10, "preview geometry")
+    check(g.frame(true, peeking: true) == g.frame(true), "expansion cancels preview")
   }
 }
 let hook = Data(

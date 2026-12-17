@@ -254,9 +254,36 @@ let app = NSApplication.shared
       try render("view-\(page)", model.panelSize)
     }
     model.page = 1
-    model.musicOptions = true
-    model.panelSize = workspaceSize(1, model.top, options: true)
+    model.musicDetail = .options
+    model.panelSize = workspaceSize(1, model.top, detail: .options)
     try render("music-expanded", model.panelSize)
+    let demo = Playback(
+      title: "Marée haute", artist: "Les Saisons", album: "Matin clair", key: "test", playing: true,
+      elapsed: 104, duration: 236, volume: 0.5, seekable: true, previous: true, next: true,
+      toggle: true, lyric: "Une voile au loin", lyrics: true, queue: true, favorite: true,
+      shuffle: true, shuffled: true, repeatAvailable: true, previousLine: "Le sable garde nos pas",
+      nextLine: "Et le jour qui revient",
+      entries: [
+        QueueEntry(name: "Sur les quais", artist: "Les Saisons", token: "1:2"),
+        QueueEntry(name: "Le large", artist: "Les Saisons", token: nil),
+      ])
+    model.media.simulate(demo)
+    let sample = model.media.sampledAt
+    precondition(model.media.position(at: sample.addingTimeInterval(3)) == 107)
+    precondition(model.media.position(at: sample.addingTimeInterval(50)) == 111)
+    for (detail, name) in [
+      (MusicDetail.none, "playing"), (.lyrics, "lyrics"), (.queue, "queue"),
+      (.playlists, "library"),
+    ] {
+      model.musicDetail = detail
+      model.panelSize = workspaceSize(1, model.top, detail: detail)
+      try render("music-" + name, model.panelSize)
+    }
+    model.media.clear()
+    for player in [Player.chrome, .safari, .music] {
+      let code = player.web ? player.browserScript : player.nativeSnapshotScript
+      try code.write(toFile: "build/\(player.id!).applescript", atomically: true, encoding: .utf8)
+    }
     for i in sections.indices {
       try snapshot(
         Preferences(m: model, media: model.media, selection: i), CGSize(width: 830, height: 630),

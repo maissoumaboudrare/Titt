@@ -215,9 +215,9 @@ struct NotchGeometry {
     self.width = min(screen.width, max(640, min(980, width)))
     self.depth = min(screen.height - top, max(288, min(600, depth)))
   }
-  func frame(_ open: Bool) -> CGRect {
-    let w = open ? width : min(screen.width, gap + 158)
-    let h = top + (open ? depth : 4)
+  func frame(_ open: Bool, peeking: Bool = false) -> CGRect {
+    let w = open ? width : min(screen.width, gap + (peeking ? 196 : 158))
+    let h = top + (open ? depth : peeking ? 10 : 4)
     return CGRect(x: screen.midX - w / 2, y: screen.maxY - h, width: w, height: h)
   }
 }

@@ -87,8 +87,8 @@ struct Root: View {
         }
       }
       .frame(
-        width: m.expanded ? m.panelSize.width : m.gap + 158,
-        height: m.expanded ? m.panelSize.height - 48 : m.top + 4, alignment: .top
+        width: m.expanded ? m.panelSize.width : m.gap + (m.peeking ? 196 : 158),
+        height: m.expanded ? m.panelSize.height - 48 : m.top + (m.peeking ? 10 : 4), alignment: .top
       )
       .background { PanelSurface(expanded: m.expanded) }
       .clipShape(NotchShape(radius: m.expanded ? 35 : 13))
@@ -101,14 +101,18 @@ struct Root: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .animation(motion, value: m.expanded).animation(motion, value: m.page)
     .animation(motion, value: m.panelSize)
+    .animation(motion, value: m.peeking)
+    .animation(motion, value: m.musicDetail)
     .onHover { inside in
+      guard !testing else { return }
       hovering = inside
+      if !m.expanded { m.peeking = inside && !reduceMotion }
       pending?.cancel()
       if inside && !hover || !inside && m.pinned { return }
       let work = DispatchWorkItem {
         guard hovering == inside else { return }
         if inside && !m.expanded { m.show(true) }
-        if !inside && !m.pinned && !drop && m.expanded { m.show(false) }
+        if !inside && !m.pinned && !drop && !media.adjusting && m.expanded { m.show(false) }
       }
       pending = work
       DispatchQueue.main.asyncAfter(
@@ -147,9 +151,11 @@ struct Root: View {
       if m.expanded {
         icon("gearshape", "Réglages") { m.preferences(0) }.foregroundStyle(.secondary)
         if m.page == 1 {
-          icon(m.musicOptions ? "sidebar.right" : "slider.horizontal.3", "Lecteurs et playlists") {
-            m.musicOptions.toggle()
-            m.resize()
+          icon(
+            m.musicDetail != .none ? "sidebar.right" : "slider.horizontal.3",
+            "Lecteurs et playlists"
+          ) {
+            m.musicDetail = m.musicDetail == .none ? .options : .none
           }
         }
         Spacer()
@@ -161,11 +167,11 @@ struct Root: View {
           if let n = activity.current {
             Text(n.text).lineLimit(1).font(.caption2).help(n.text)
           } else if !media.track.isEmpty {
-            Cover(url: media.playback.artworkURL, size: 22).help(media.track)
+            Cover(url: media.playback.artworkURL, size: m.peeking ? 28 : 22).help(media.track)
           } else {
             Image(systemName: "eye.fill").foregroundStyle(accent)
           }
-        }.frame(width: 64)
+        }.frame(width: m.peeking ? 82 : 64)
         Spacer(minLength: m.gap)
         Group {
           if m.finished || m.clock.end != nil {
@@ -177,9 +183,10 @@ struct Root: View {
           } else {
             Text(m.charge)
           }
-        }.monospacedDigit().frame(width: 64)
+        }.monospacedDigit().frame(width: m.peeking ? 82 : 64)
       }
-    }.padding(.horizontal, m.expanded ? 36 : 14).frame(height: m.top + 4).contentShape(Rectangle())
+    }.padding(.horizontal, m.expanded ? 36 : 14).frame(height: m.top + (m.peeking ? 10 : 4))
+      .contentShape(Rectangle())
       .onTapGesture {
         if !m.expanded {
           if let n = activity.current { m.page = n.page }
@@ -284,14 +291,7 @@ struct Root: View {
     switch m.page {
     case 0: home
     case 1:
-      if m.musicOptions {
-        MusicDashboard(media: media)
-      } else {
-        MusicCard(media: media, compact: false) {
-          m.musicOptions = true
-          m.resize()
-        }
-      }
+      MusicWorkspace(media: media, detail: $m.musicDetail)
     case 9: Activities(activity: activity)
     case 10: Console(shell: m.shell)
     case 11: Conversations()

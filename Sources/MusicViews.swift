@@ -1,122 +1,280 @@
 import SwiftUI
 
-struct MusicCard: View {
+enum MusicDetail { case none, options, lyrics, queue, playlists }
+
+struct MusicWorkspace: View {
   @ObservedObject var media: Media
-  let compact: Bool
-  var details: () -> Void
+  @Binding var detail: MusicDetail
+  @Environment(\.accessibilityReduceMotion) var reduced
   private var state: Playback { media.playback }
-  @ViewState private var position: Double?
+  private var animated: Bool { !reduced && !testing }
+  private var motion: Animation? { animated ? .spring(response: 0.34, dampingFraction: 0.87) : nil }
+  private var isDeezer: Bool {
+    media.source.web || media.source == .integrated || media.source == .desktop
+  }
+  func select(_ panel: MusicDetail) {
+    if detail == panel {
+      detail = .none
+      return
+    }
+    detail = panel
+    if panel == .lyrics && state.lyric.isEmpty && media.can(.lyrics) { media.perform(.lyrics) }
+    if panel == .queue && state.entries.isEmpty && state.upcoming.isEmpty && media.can(.queue) {
+      media.perform(.queue)
+    }
+  }
   var body: some View {
-    VStack(alignment: .leading, spacing: 9) {
-      HStack(spacing: 10) {
-        Group {
-          if let url = state.artworkURL {
-            AsyncImage(url: url) { image in
-              image.resizable().scaledToFill()
-            } placeholder: {
-              Image(systemName: "music.note")
-            }
-          } else {
-            Image(systemName: "music.note").font(.title2).foregroundStyle(.mint)
-          }
-        }.frame(width: compact ? 38 : 54, height: compact ? 38 : 54)
-          .background(.white.opacity(0.08)).clipShape(RoundedRectangle(cornerRadius: 10))
+    HStack(spacing: 16) {
+      player.frame(maxWidth: .infinity)
+      if detail != .none {
+        Divider().padding(.vertical, 8)
+        sidePanel
+          .frame(width: detail == .playlists ? 338 : detail == .options ? 264 : 236)
+          .transition(
+            animated
+              ? .asymmetric(insertion: .opacity.combined(with: .offset(x: 18)), removal: .opacity)
+              : .identity
+          )
+          .id(detail)
+      }
+    }
+    .onChange(of: media.source) { if detail != .options { detail = .none } }
+    .onDisappear { media.adjusting = false }
+  }
+  var player: some View {
+    VStack(spacing: 6) {
+      Spacer(minLength: 0)
+      HStack(spacing: 13) {
+        Button {
+          select(.options)
+        } label: {
+          Cover(url: state.artworkURL, size: 62)
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.13)))
+            .scaleEffect(state.playing == false ? 0.90 : 1)
+            .animation(motion, value: state.playing)
+        }.buttonStyle(.plain).help("Lecteurs et sorties audio")
         VStack(alignment: .leading, spacing: 3) {
-          Text(
-            state.title.isEmpty
-              ? (media.track.isEmpty ? media.source.rawValue : media.track) : state.title
-          )
-          .font(.headline).lineLimit(1)
-          Text(
-            state.artist.isEmpty
-              ? media.hint
-              : [state.artist, state.album].filter { !$0.isEmpty }.joined(separator: " · ")
-          )
-          .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+          HStack(spacing: 4) {
+            Text(
+              state.title.isEmpty
+                ? (media.track.isEmpty ? media.source.rawValue : media.track) : state.title
+            )
+            .font(.system(size: 16, weight: .semibold)).lineLimit(1)
+            .contentTransition(.opacity).animation(motion, value: state.title)
+            if let loved = state.favorite {
+              icon(loved ? "heart.fill" : "heart", "Favoris") { media.perform(.favorite) }
+                .foregroundStyle(loved ? Color.pink : .white.opacity(0.7)).disabled(
+                  !media.can(.favorite)
+                )
+                .symbolEffect(.bounce, value: animated && loved)
+            }
+          }
+          Text(state.artist.isEmpty ? media.hint : state.artist)
+            .foregroundStyle(.white.opacity(0.69)).lineLimit(state.artist.isEmpty ? 2 : 1)
+          if !state.album.isEmpty {
+            Text(state.album).foregroundStyle(.tertiary).font(.caption).lineLimit(1)
+          }
         }.frame(maxWidth: .infinity, alignment: .leading)
-        if compact {
-          icon("arrow.up.right", "Détails", details)
-        } else if let loved = state.favorite {
-          icon(loved ? "heart.fill" : "heart", "Favoris") { media.perform(.favorite) }
-            .foregroundStyle(.pink)
+        if state.playing != nil {
+          PlayingMark(playing: state.playing == true).foregroundStyle(.white.opacity(0.8))
         }
-      }.contentShape(Rectangle()).onTapGesture(perform: details)
-      if !compact {
-        if let total = state.duration, let elapsed = state.elapsed {
-          HStack(spacing: 6) {
-            let at = position ?? elapsed
-            Text(remainingTime(at))
-            Slider(value: Binding(get: { min(total, at) }, set: { position = $0 }), in: 0...total) {
-              dragging in
-              media.adjusting = dragging
-              if !dragging {
-                if let position { media.perform(.seek(position)) }
-                position = nil
-              }
-            }.disabled(!state.seekable)
-            Text("−" + remainingTime(max(0, total - at)))
-          }.font(.caption).monospacedDigit()
+      }
+      if !media.commandFeedback.isEmpty {
+        Text(media.commandFeedback).font(.caption).foregroundStyle(.orange).lineLimit(1).help(
+          media.commandFeedback)
+      } else if let total = state.duration, state.elapsed != nil {
+        MusicProgress(media: media, total: total)
+      }
+      Spacer(minLength: 0)
+      if !media.enabled && !media.source.usesSystemKeys && !(testing && !media.track.isEmpty) {
+        HStack {
+          Button("Activer le suivi") { media.enabled = true }.buttonStyle(.borderedProminent).tint(
+            .white
+          ).foregroundStyle(.black)
+          if isDeezer { Button("Playlists") { select(.playlists) } }
+          Button("Lecteurs") { select(.options) }
         }
-        if !state.lyric.isEmpty {
-          Text(state.lyric).lineLimit(2).foregroundStyle(.mint)
-        } else if !state.upcoming.isEmpty {
-          Text("Ensuite · " + state.upcoming).lineLimit(1)
+      } else if media.track.isEmpty && !media.can(.toggle) && !media.source.usesSystemKeys {
+        HStack {
+          Button("Ouvrir le lecteur") { media.launch() }
+          Button("Réessayer") { media.retry() }
+          Button("Options") { select(.options) }
         }
-        if !media.commandFeedback.isEmpty {
-          Text(media.commandFeedback).font(.caption).foregroundStyle(.orange).lineLimit(2)
+      } else {
+        HStack(spacing: 4) {
+          if isDeezer {
+            icon("text.quote", "Paroles") { select(.lyrics) }
+              .foregroundStyle(detail == .lyrics ? Color.mint : .white)
+              .disabled(!state.lyrics && state.lyric.isEmpty && detail != .lyrics)
+            icon("list.bullet", "File d’attente") { select(.queue) }
+              .foregroundStyle(detail == .queue ? Color.mint : .white)
+              .disabled(
+                !state.queue && state.entries.isEmpty && state.upcoming.isEmpty && detail != .queue)
+          }
+          Spacer(minLength: 0)
+          control(.shuffle, "shuffle", "Lecture aléatoire", state.shuffled == true)
+          Spacer(minLength: 0)
+          control(.previous, "backward.fill", "Précédent")
+          Spacer(minLength: 0)
+          Button {
+            media.perform(.toggle)
+          } label: {
+            Image(
+              systemName: state.playing == true
+                ? "pause.fill" : state.playing == false ? "play.fill" : "playpause.fill"
+            )
+            .font(.system(size: 17, weight: .semibold)).contentTransition(.symbolEffect(.replace))
+            .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
+          }.buttonStyle(TransportStyle()).disabled(!media.can(.toggle)).help("Lecture ou pause")
+            .accessibilityLabel("Lecture ou pause")
+          Spacer(minLength: 0)
+          control(.next, "forward.fill", "Suivant")
+          Spacer(minLength: 0)
+          control(.repeatMode, "repeat", "Répétition", state.repeating == true)
+          Spacer(minLength: 0)
+          if isDeezer {
+            icon("music.note.list", "Mes playlists") { select(.playlists) }
+              .foregroundStyle(detail == .playlists ? Color.mint : .white)
+          }
+          icon("airplayaudio", "Volume et sortie audio") { select(.options) }
+            .foregroundStyle(detail == .options ? Color.mint : .white)
         }
       }
       Spacer(minLength: 0)
-      if !media.enabled && !media.source.usesSystemKeys {
-        Button("Activer le suivi") { media.enabled = true }.frame(maxWidth: .infinity)
+    }.padding(.horizontal, 4)
+  }
+  func control(
+    _ action: PlaybackAction, _ symbol: String, _ title: String, _ selected: Bool = false
+  ) -> some View {
+    Button {
+      media.perform(action)
+    } label: {
+      Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).frame(
+        width: 26, height: 30
+      )
+      .foregroundStyle(selected ? Color.mint : .white)
+      .contentShape(Rectangle())
+    }.buttonStyle(TransportStyle()).disabled(!media.can(action)).help(title).accessibilityLabel(
+      title)
+  }
+  @ViewBuilder var sidePanel: some View {
+    switch detail {
+    case .options: MusicOptions(media: media) { detail = .playlists }
+    case .playlists: PlaylistShelf(media: media) { detail = .options }
+    case .lyrics:
+      if state.lyric.isEmpty {
+        empty("Paroles", "Ouvre les paroles synchronisées dans Deezer.")
       } else {
-        HStack(spacing: 30) {
-          Spacer()
-          icon("backward.fill", "Précédent") { media.perform(.previous) }.disabled(
-            !media.can(.previous))
-          icon(
-            state.playing == true
-              ? "pause.fill" : state.playing == false ? "play.fill" : "playpause.fill",
-            "Lecture ou pause"
-          ) {
-            media.perform(.toggle)
-          }.padding(8).background(.white.opacity(0.11), in: Circle()).foregroundStyle(.white)
-            .disabled(
-              !media.can(.toggle))
-          icon("forward.fill", "Suivant") { media.perform(.next) }.disabled(!media.can(.next))
-          Spacer()
-        }
+        VStack(alignment: .leading, spacing: 10) {
+          Text(state.previousLine).foregroundStyle(.white.opacity(0.35)).lineLimit(1)
+          Text(state.lyric).font(.system(size: 17, weight: .bold)).lineLimit(3).fixedSize(
+            horizontal: false, vertical: true
+          )
+          .id(state.lyric).transition(
+            animated
+              ? .asymmetric(insertion: .offset(y: 10).combined(with: .opacity), removal: .opacity)
+              : .identity)
+          Text(state.nextLine).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+        }.font(.headline).frame(maxWidth: .infinity, alignment: .leading).animation(
+          motion, value: state.lyric)
       }
-    }.padding(10).onChange(of: media.source) { position = nil }.onDisappear {
-      media.adjusting = false
+    case .queue:
+      if state.entries.isEmpty && state.upcoming.isEmpty {
+        empty("File d’attente", "Ouvre la file dans Deezer pour lire les titres visibles.")
+      } else {
+        VStack(alignment: .leading, spacing: 7) {
+          Text("À suivre").font(.headline)
+          if state.entries.isEmpty { Text(state.upcoming).lineLimit(2) }
+          ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+              ForEach(Array(state.entries.enumerated()), id: \.offset) { index, item in
+                HStack(spacing: 7) {
+                  if let token = item.token {
+                    icon("play.fill", "Lire ce morceau") { media.perform(.entry(token)) }.disabled(
+                      !media.can(.entry(token)))
+                  } else {
+                    Text("\(index+1)").monospacedDigit().foregroundStyle(.tertiary).frame(width: 24)
+                  }
+                  VStack(alignment: .leading) {
+                    Text(item.name).fontWeight(.medium).lineLimit(1)
+                    if !item.artist.isEmpty {
+                      Text(item.artist).foregroundStyle(.secondary).font(.caption).lineLimit(1)
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }.padding(.vertical, 6)
+      }
+    case .none: EmptyView()
     }
+  }
+  func empty(_ title: String, _ hint: String) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title).bold()
+      Text(hint).foregroundStyle(.secondary)
+      Button("Afficher le lecteur") { media.revealPlayer() }
+    }.frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
-struct MusicDashboard: View {
+private struct TransportStyle: ButtonStyle {
+  @Environment(\.accessibilityReduceMotion) var reduced
+  @Environment(\.isEnabled) var enabled
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.opacity(enabled ? configuration.isPressed ? 0.65 : 1 : 0.28)
+      .scaleEffect(configuration.isPressed && !reduced ? 0.85 : 1)
+      .animation(
+        reduced || testing ? nil : .spring(response: 0.21, dampingFraction: 0.72),
+        value: configuration.isPressed)
+  }
+}
+
+private struct MusicProgress: View {
   @ObservedObject var media: Media
-  @ViewState var volume: Double?
-  @ViewState var library = false
+  let total: Double
+  @ViewState private var position: Double?
   var body: some View {
-    HStack(spacing: 10) {
-      if library {
-        PlaylistShelf(media: media) { library = false }
-      } else {
-        MusicCard(media: media, compact: false) { if media.source != .system { media.launch() } }
-      }
-      VStack(alignment: .leading, spacing: 5) {
+    TimelineView(.periodic(from: .now, by: media.playback.playing == true && !testing ? 0.5 : 3600))
+    { clock in
+      let time = max(0, min(total, position ?? media.position(at: clock.date) ?? 0))
+      HStack(spacing: 8) {
+        Text(remainingTime(time))
+        Slider(value: Binding(get: { time }, set: { position = $0 }), in: 0...total) { dragging in
+          media.adjusting = dragging
+          if !dragging {
+            if let position { media.perform(.seek(position)) }
+            position = nil
+          }
+        }.disabled(!media.playback.seekable).accessibilityLabel("Position").tint(.white)
+          .controlSize(.small)
+        Text("−" + remainingTime(total - time))
+      }.font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+        .monospacedDigit()
+    }.onDisappear { media.adjusting = false }
+  }
+}
+
+private struct MusicOptions: View {
+  @ObservedObject var media: Media
+  let library: () -> Void
+  @ViewState var volume: Double?
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 8) {
         HStack {
           Picker("Source", selection: $media.source) {
             ForEach(Player.allCases, id: \.self) { Text($0.rawValue).tag($0) }
           }.labelsHidden()
           if media.source != .system {
-            icon("arrow.up.right", "Ouvrir le lecteur") { media.launch() }
+            icon("arrow.up.right", "Afficher le lecteur") { media.revealPlayer() }
           }
           icon("arrow.clockwise", "Réessayer") { media.retry() }
         }
         if media.source != .system {
           Toggle(
-            media.source == .desktop ? "Lire le titre de la fenêtre" : "Suivre le lecteur",
+            media.source == .desktop ? "Suivi via Accessibilité" : "Suivre le lecteur",
             isOn: $media.enabled)
         }
         if media.source.web {
@@ -125,11 +283,7 @@ struct MusicDashboard: View {
         }
         if media.source.web || media.source == .integrated || media.source == .desktop {
           HStack {
-            Button("Playlists") { library.toggle() }
-            if media.playback.lyrics { Button("Paroles") { media.perform(.lyrics) } }
-            if media.playback.queue {
-              icon("list.bullet", "File d’attente") { media.perform(.queue) }
-            }
+            Button("Mes playlists", action: library)
             if media.source == .integrated && media.deezer.isOpen {
               icon("stop.circle", "Fermer Deezer") { media.closeIntegrated() }
             }
@@ -145,17 +299,13 @@ struct MusicDashboard: View {
                 if let volume { media.perform(.volume(volume)) }
                 volume = nil
               }
-            }
+            }.accessibilityLabel("Volume du lecteur")
           }
         }
         OutputPicker()
         if #available(macOS 14.2, *) { Visualizer() }
-        Spacer(minLength: 0)
-      }.tile().frame(width: 266)
-    }.onChange(of: media.source) {
-      volume = nil
-      library = false
-    }
+      }.padding(.vertical, 4)
+    }.onChange(of: media.source) { volume = nil }.onDisappear { media.adjusting = false }
   }
 }
 
@@ -179,6 +329,8 @@ struct PlaylistShelf: View {
         Text("Mes playlists").bold()
         Spacer()
         if media.source != .desktop {
+          Button("Deezer") { media.library { result = $0 } }.help(
+            "Ouvrir tes playlists dans Deezer")
           Button("Importer") {
             media.importPlaylists { items, message in
               var merged = entries
@@ -214,12 +366,17 @@ struct PlaylistShelf: View {
       ScrollView {
         ForEach(entries) { item in
           HStack {
+            if media.playback.playablePlaylist == item.id {
+              icon("play.circle.fill", "Écouter la playlist ouverte") {
+                media.perform(.start(item.id))
+              }
+            }
             Button(item.name) { media.openPlaylist(item) }.buttonStyle(.plain).lineLimit(1)
             Spacer()
             icon("xmark", "Oublier ce lien") { save(entries.filter { $0.id != item.id }) }
           }
         }
       }
-    }.tile()
+    }.padding(.vertical, 5)
   }
 }

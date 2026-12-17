@@ -141,10 +141,10 @@ struct Preferences: View {
       Toggle("Suivi du lecteur", isOn: $media.enabled)
       Toggle("Accès avancé à Deezer dans Chrome et Safari", isOn: $media.browserDetails)
       Text(
-        "Utilise un seul onglet Deezer. L’accès avancé nécessite le JavaScript via événements Apple du navigateur. Les commandes du mode système ciblent le lecteur actif du Mac."
+        "Avec plusieurs onglets Deezer, une seule lecture doit être active et les autres en pause. L’accès avancé nécessite le JavaScript via événements Apple du navigateur. Les commandes du mode système ciblent le lecteur actif du Mac."
       )
       Button("Ouvrir Musique et les playlists") {
-        m.musicOptions = true
+        m.musicDetail = .options
         m.page = 1
         m.show(true)
         m.pinned = true

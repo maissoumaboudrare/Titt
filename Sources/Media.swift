@@ -332,6 +332,7 @@ final class Media: ObservableObject {
   private var applications = [NSObjectProtocol]()
 
   init() {
+    guard !testing else { return }
     let center = NSWorkspace.shared.notificationCenter
     applications = [
       NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
@@ -559,7 +560,7 @@ final class Media: ObservableObject {
   func can(_ action: PlaybackAction) -> Bool {
     if isCommandPending { return false }
     if source.usesSystemKeys { return action.systemKey != nil }
-    guard enabled else { return false }
+    guard enabled || (testing && !track.isEmpty) else { return false }
     switch action {
     case .toggle: return playback.toggle
     case .previous: return playback.previous

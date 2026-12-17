@@ -68,7 +68,7 @@ struct SecondaryHandle: View {
       .onTapGesture(perform: open).onHover { if $0 && hover { open() } }
   }
 }
-func workspaceSize(_ page: Int, _ top: CGFloat, options: Bool = false) -> CGSize {
+func workspaceSize(_ page: Int, _ top: CGFloat, detail: MusicDetail = .none) -> CGSize {
   let width = min(980, max(680, prefs.object(forKey: "width") as? Double ?? 720))
   let depth = min(540, max(300, prefs.object(forKey: "depth") as? Double ?? 314))
   if page == 0 {
@@ -77,7 +77,15 @@ func workspaceSize(_ page: Int, _ top: CGFloat, options: Bool = false) -> CGSize
     }.count
     return CGSize(width: max(width, Double(count) * 259 + 64), height: top + max(208, depth - 106))
   }
-  if page == 1 && !options { return CGSize(width: 515, height: top + max(230, depth - 84)) }
+  if page == 1 {
+    switch detail {
+    case .none: return CGSize(width: 458, height: top + max(215, depth - 99))
+    case .queue, .lyrics: return CGSize(width: 725, height: top + max(215, depth - 99))
+    case .options: return CGSize(width: max(750, width), height: top + depth)
+    case .playlists: return CGSize(width: max(835, width), height: top + depth)
+    }
+  }
+  if page == 2 { return CGSize(width: max(845, width), height: top + max(328, depth)) }
   return CGSize(width: width, height: top + depth)
 }
 
@@ -170,7 +178,7 @@ extension Delegate {
     let geo = geometry(screen)
     if m.top != geo.top { m.top = geo.top }
     if m.gap != geo.gap { m.gap = geo.gap }
-    var wanted = workspaceSize(m.page, m.top, options: m.musicOptions)
+    var wanted = workspaceSize(m.page, m.top, detail: m.musicDetail)
     wanted.width = min(wanted.width, screen.frame.width)
     wanted.height = min(wanted.height, screen.frame.height)
     if m.panelSize != wanted { m.panelSize = wanted }
@@ -178,7 +186,7 @@ extension Delegate {
       m.expanded
       ? NSRect(
         x: screen.frame.midX - wanted.width / 2, y: screen.frame.maxY - wanted.height,
-        width: wanted.width, height: wanted.height) : geo.frame(false)
+        width: wanted.width, height: wanted.height) : geo.frame(false, peeking: m.peeking)
     pendingResize?.cancel()
     if !testing && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
       && panel.screen == screen && panel.isVisible
