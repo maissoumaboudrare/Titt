@@ -218,4 +218,25 @@ for (x, y, expected) in [
     FileTarget.at(x: CGFloat(x), y: CGFloat(y), width: 720, top: 34, height: 348) == expected,
     "drop hit test")
 }
+
+let grid = MonthGrid(date, calendar: cal)
+check(grid.days.count == 42 && Set(grid.days).count == 42, "month cells")
+check(cal.component(.weekday, from: grid.days[0]) == 2, "Monday")
+check(grid.days.allSatisfy { cal.startOfDay(for: $0) == $0 }, "DST day starts")
+check(grid.interval.contains(date), "selected day")
+let midnightBefore = cal.date(byAdding: .day, value: -1, to: day.start)!
+check(grid.markedDays([(midnightBefore, day.start)]) == [midnightBefore], "midnight excluded")
+check(grid.markedDays([(midnightBefore, day.end)]) == [midnightBefore, day.start], "DST multi-day")
+check(grid.markedDays([(date, date)]) == [day.start], "instant event")
+check(
+  grid.markedDays([
+    (grid.interval.start.addingTimeInterval(-3600), grid.interval.end.addingTimeInterval(3600))
+  ]).count == 42, "bounded days")
+let agendaTask = DatedTask("  Lecture  ", on: date, calendar: cal)!
+check(
+  agendaTask.name == "Lecture" && agendaTask.matches(day.start, calendar: cal), "task name and day")
+check(!agendaTask.matches(day.end, calendar: cal), "next day")
+check(DatedTask("  ", on: date) == nil, "empty task")
+let restoredTask = try JSONDecoder().decode(DatedTask.self, from: JSONEncoder().encode(agendaTask))
+check(restoredTask == agendaTask, "task persistence")
 print("\(n) checks passed")

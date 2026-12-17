@@ -23,6 +23,7 @@ extension Model {
     let status = EKEventStore.authorizationStatus(for: .event)
     guard status == .fullAccess else {
       if !events.isEmpty { events = [] }
+      if !eventDays.isEmpty { eventDays = [] }
       if !calendars.isEmpty { calendars = [] }
       let message =
         status == .denied || status == .restricted
@@ -34,12 +35,14 @@ extension Model {
     let visible = calendars.filter { !excluded.contains($0.calendarIdentifier) }
     guard !visible.isEmpty else {
       events = []
+      eventDays = []
       agenda = "Aucun calendrier visible"
       return
     }
     var ranges = [agendaInterval(Date(), week: true)]
-    if let date = selectedDate {
-      let selected = agendaInterval(date, week: week)
+    let grid = MonthGrid(selectedDate ?? Date())
+    if expanded && page == 2 || selectedDate != nil {
+      let selected = grid.interval
       if let range = ranges.first, range.intersects(selected) {
         ranges = [
           DateInterval(start: min(range.start, selected.start), end: max(range.end, selected.end))
@@ -58,6 +61,8 @@ extension Model {
         .inserted
     }
     .sorted { $0.startDate < $1.startDate }
+    let marks = grid.markedDays(events.map { ($0.startDate, $0.endDate) })
+    if marks != eventDays { eventDays = marks }
     agenda = "Aucun événement"
     if let next = upcoming.first(where: { !$0.isAllDay && $0.startDate > Date() }),
       next.startDate.timeIntervalSinceNow <= 300,
@@ -209,6 +214,7 @@ struct AgendaView: View {
   @ObservedObject var m: Model
   let compact: Bool
   @ViewState private var draft: EventDraft?
+  @ViewState private var showMonth = false
   var day: Date { m.selectedDate ?? Date() }
   var displayed: [EKEvent] {
     guard !compact else { return m.upcoming }
@@ -221,8 +227,25 @@ struct AgendaView: View {
     m.reload()
   }
   var body: some View {
+    HStack(spacing: 16) {
+      if !compact && m.panelSize.width >= 800 {
+        CalendarMonth(m: m, day: day).frame(width: 216)
+        Divider().padding(.vertical, 6)
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        agenda
+        if !compact { DayTasks(m: m, day: day) }
+      }
+    }.onAppear { if !compact { m.reload() } }
+  }
+  var agenda: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 5) {
+        if !compact && m.panelSize.width < 800 {
+          icon("calendar","Mois"){showMonth.toggle()}.popover(isPresented:$showMonth) {
+            CalendarMonth(m:m,day:day).frame(width:216).padding(14).preferredColorScheme(.dark)
+          }
+        }
         if !compact { icon("chevron.left", "Précédent") { navigate(-1) } }
         Text(
           (compact ? Date() : day).formatted(
@@ -235,7 +258,7 @@ struct AgendaView: View {
           Button("Aujourd’hui") {
             m.selectedDate = nil
             m.reload()
-          }.controlSize(.small)
+          }.controlSize(.small).fixedSize()
           Picker("Période", selection: $m.week) {
             Text("Jour").tag(false)
             Text("7 jours").tag(true)
@@ -305,6 +328,134 @@ struct AgendaView: View {
           }
         }
       }
-    }.tile().sheet(item: $draft) { item in EventEditor(m: m, draft: item) }
+    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(
+      compact ? 4 : 0
+    ).sheet(item: $draft) { item in EventEditor(m: m, draft: item) }
+  }
+}
+
+struct CalendarMonth: View {
+  @ObservedObject var m: Model
+  let day: Date
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
+  var grid: MonthGrid { MonthGrid(day) }
+  func shift(_ months: Int) {
+    m.selectedDate = Calendar.current.date(byAdding: .month, value: months, to: grid.start)
+    m.reload()
+  }
+  var body: some View {
+    let visible = grid
+    VStack(spacing: 4) {
+      HStack {
+        Text(
+          day.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "fr_FR")))
+            .capitalized
+        )
+        .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        Spacer()
+        icon("chevron.left", "Mois précédent") { shift(-1) }
+        icon("chevron.right", "Mois suivant") { shift(1) }
+      }
+      Grid(horizontalSpacing: 4, verticalSpacing: 3) {
+        GridRow {
+          ForEach(0..<7, id: \.self) { col in
+            Text(["L", "M", "M", "J", "V", "S", "D"][col]).font(.caption.bold()).foregroundStyle(
+              .secondary)
+          }
+        }
+        ForEach(0..<6, id: \.self) { row in
+          GridRow {
+            ForEach(0..<7, id: \.self) { col in
+              cell(visible.days[row * 7 + col])
+            }
+          }
+        }
+      }.id(visible.start).transition(.opacity)
+        .animation(reduceMotion || testing ? nil : .easeOut(duration: 0.18), value: visible.start)
+    }
+  }
+  func cell(_ date: Date) -> some View {
+    let calendar = Calendar.current
+    let today = calendar.isDateInToday(date)
+    let selected = calendar.isDate(day, inSameDayAs: date)
+    let current = calendar.isDate(day, equalTo: date, toGranularity: .month)
+    let hasTask = m.datedTasks.contains { !$0.done && $0.matches(date) }
+    return Button {
+      m.selectedDate = date
+      m.week = false
+      m.reload()
+    } label: {
+      VStack(spacing: 1) {
+        Text("\(calendar.component(.day,from:date))").font(
+          .system(size: 12, weight: selected || today ? .bold : .regular)
+        )
+        .frame(width: 23, height: 21)
+        .foregroundStyle(
+          selected ? .black : today ? Color.mint : Color.white.opacity(current ? 0.94 : 0.3)
+        )
+        .background(selected ? Color.mint : Color.clear, in: Circle())
+        HStack(spacing: 1) {
+          if m.eventDays.contains(date) { Circle().fill(.mint).frame(width: 3, height: 3) }
+          if hasTask { Circle().fill(.orange).frame(width: 3, height: 3) }
+        }.frame(height: 3)
+      }.frame(width: 26, height: 26).contentShape(Rectangle())
+    }.buttonStyle(.plain).accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+  }
+}
+
+struct DayTasks: View {
+  @ObservedObject var m: Model
+  let day: Date
+  @ViewState var draft = ""
+  var body: some View {
+    let items = m.datedTasks.filter { $0.matches(day) }
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(spacing: 6) {
+        Image(systemName: "checkmark.circle").foregroundStyle(.orange)
+        TextField(
+          "Tâche locale du "
+            + day.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "fr_FR"))),
+          text: $draft
+        )
+        .textFieldStyle(.plain).onSubmit(add)
+        icon("plus", "Ajouter au jour sélectionné", add)
+      }.padding(.horizontal, 8).padding(.vertical, 2).background(
+        .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+      if !items.isEmpty {
+        ScrollView {
+          ForEach(items) { item in
+            HStack(spacing: 6) {
+              icon(item.done ? "checkmark.circle.fill" : "circle", "Changer l’état") {
+                if let index = m.datedTasks.firstIndex(where: { $0.id == item.id }) {
+                  m.datedTasks[index].done.toggle()
+                }
+              }.foregroundStyle(.orange)
+              Text(item.name).strikethrough(item.done).lineLimit(1).help(item.name)
+              Spacer()
+              Menu {
+                Button("Reporter au lendemain") {
+                  if let index = m.datedTasks.firstIndex(where: { $0.id == item.id }),
+                    let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: day)
+                  {
+                    m.datedTasks[index].day = Calendar.current.dateComponents(
+                      [.era, .year, .month, .day], from: tomorrow)
+                  }
+                }
+                Button("Supprimer", role: .destructive) {
+                  m.datedTasks.removeAll { $0.id == item.id }
+                }
+              } label: {
+                Image(systemName: "ellipsis")
+              }.fixedSize()
+            }
+          }
+        }.frame(height: min(64, CGFloat(items.count) * 30))
+      }
+    }
+  }
+  func add() {
+    guard let task = DatedTask(draft, on: day) else { return }
+    m.datedTasks.insert(task, at: 0)
+    draft = ""
   }
 }

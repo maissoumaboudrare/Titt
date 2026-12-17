@@ -61,6 +61,10 @@ final class Model: ObservableObject {
   @Published var calendars = [EKCalendar]()
   @Published var selectedDate: Date?
   @Published var week = true
+  @Published var eventDays = Set<Date>()
+  @Published var datedTasks = restored("datedTasks", [DatedTask]()) {
+    didSet { saveLocal(datedTasks, "datedTasks") }
+  }
   @Published var excluded = Set(prefs.stringArray(forKey: "excludedCalendars") ?? [])
   @Published var agenda = "Connecte tes calendriers"
   @Published var power = battery()

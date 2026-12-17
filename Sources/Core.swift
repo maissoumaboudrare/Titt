@@ -281,3 +281,47 @@ struct ScriptCursor {
     }
   }
 }
+
+struct MonthGrid {
+  let start: Date
+  let days: [Date]
+  let interval: DateInterval
+  let calendar: Calendar
+  init(_ date: Date, calendar: Calendar = .current) {
+    self.calendar = calendar
+    let month = calendar.dateInterval(of: .month, for: date)!
+    start = month.start
+    let offset = (calendar.component(.weekday, from: month.start) + 5) % 7
+    let first = calendar.date(byAdding: .day, value: -offset, to: month.start)!
+    days = (0..<42).map { calendar.date(byAdding: .day, value: $0, to: first)! }
+    interval = DateInterval(start: first, end: calendar.date(byAdding: .day, value: 42, to: first)!)
+  }
+  func markedDays(_ events: [(Date, Date)]) -> Set<Date> {
+    var marks = Set<Date>()
+    for (begin, end) in events where overlaps(begin, end, interval) {
+      var day = calendar.startOfDay(for: max(begin, interval.start))
+      repeat {
+        marks.insert(day)
+        guard let next = calendar.date(byAdding: .day, value: 1, to: day), next > day else { break }
+        day = next
+      } while day < min(end, interval.end)
+    }
+    return marks
+  }
+}
+
+struct DatedTask: Codable, Identifiable, Equatable {
+  var id = UUID()
+  var name: String
+  var day: DateComponents
+  var done = false
+  init?(_ raw: String, on date: Date, calendar: Calendar = .current) {
+    let title = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !title.isEmpty else { return nil }
+    name = title
+    day = calendar.dateComponents([.era, .year, .month, .day], from: date)
+  }
+  func matches(_ date: Date, calendar: Calendar = .current) -> Bool {
+    day == calendar.dateComponents([.era, .year, .month, .day], from: date)
+  }
+}
