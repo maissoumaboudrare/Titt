@@ -49,6 +49,9 @@ struct MusicWorkspace: View {
           select(.options)
         } label: {
           Cover(url: state.artworkURL, size: 62)
+            .id(state.artworkURL)
+            .transition(animated ? .opacity.combined(with: .scale(scale: 0.92)) : .identity)
+            .animation(motion, value: state.artworkURL)
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.13)))
             .scaleEffect(state.playing == false ? 0.90 : 1)
             .animation(motion, value: state.playing)
@@ -241,18 +244,63 @@ private struct MusicProgress: View {
       let time = max(0, min(total, position ?? media.position(at: clock.date) ?? 0))
       HStack(spacing: 8) {
         Text(remainingTime(time))
-        Slider(value: Binding(get: { time }, set: { position = $0 }), in: 0...total) { dragging in
-          media.adjusting = dragging
-          if !dragging {
-            if let position { media.perform(.seek(position)) }
-            position = nil
-          }
-        }.disabled(!media.playback.seekable).accessibilityLabel("Position").tint(.white)
-          .controlSize(.small)
+        SeekBar(
+          seconds: time, duration: total,
+          enabled: media.playback.seekable && !media.isCommandPending
+        ) { value, commit in
+          media.adjusting = !commit
+          position = commit ? nil : value
+          if commit { media.perform(.seek(value)) }
+        }
         Text("−" + remainingTime(total - time))
       }.font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
         .monospacedDigit()
     }.onDisappear { media.adjusting = false }
+  }
+}
+
+private struct SeekBar: View {
+  let seconds: Double
+  let duration: Double
+  let enabled: Bool
+  let change: (Double, Bool) -> Void
+  @ViewState var hover = false
+  @ViewState var dragging = false
+  @Environment(\.accessibilityReduceMotion) var reduced
+  var body: some View {
+    GeometryReader { geo in
+      let width = max(1, geo.size.width)
+      let active = enabled && (hover || dragging)
+      let fill = width * seconds / duration
+      ZStack(alignment: .leading) {
+        Capsule().fill(.white.opacity(0.20))
+        Capsule().fill(.white.opacity(enabled ? 0.94 : 0.56)).frame(width: fill)
+        if active {
+          Circle().fill(.white).frame(width: 11, height: 11).offset(
+            x: max(0, min(width - 11, fill - 5.5)))
+        }
+      }.frame(height: active ? 7 : 4).frame(height: 20)
+        .animation(
+          reduced || testing ? nil : .spring(response: 0.22, dampingFraction: 0.82), value: active
+        )
+        .contentShape(Rectangle()).onHover { hover = $0 }
+        .gesture(
+          DragGesture(minimumDistance: 0).onChanged { event in
+            guard enabled else { return }
+            dragging = true
+            change(seekPosition(event.location.x, width, duration), false)
+          }.onEnded { event in
+            dragging = false
+            if enabled { change(seekPosition(event.location.x, width, duration), true) }
+          })
+    }.frame(height: 20)
+      .accessibilityElement(children: .ignore).accessibilityLabel("Position").accessibilityValue(
+        remainingTime(seconds)
+      )
+      .accessibilityAdjustableAction { direction in
+        guard enabled else { return }
+        change(max(0, min(duration, seconds + (direction == .increment ? 5 : -5))), true)
+      }
   }
 }
 

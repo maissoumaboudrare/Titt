@@ -52,8 +52,12 @@ context.location.username='someone'
 eq(act('read'),null)
 context.location.username=''
 eq(act('probe'),'inactive')
+context.navigator.mediaSession={metadata:{title:'Reprise'}}
+const pausedKey=read().key
+eq(act('probe',pausedKey),'pausedMatch')
+eq(act('probe','other'),'inactive')
 audio.paused=false
-eq(act('probe'),'active')
+eq(act('probe'),'active');eq(act('probe',pausedKey),'active');context.navigator.mediaSession=null
 doc.querySelectorAll=()=>[]
 doc.querySelector=()=>null
 eq(act('probe'),'unknown')

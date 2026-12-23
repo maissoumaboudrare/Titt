@@ -70,6 +70,8 @@ enum Player: String, CaseIterable {
             if (count matchesList) > 1 then
               if probeCode is "" then return "TITT:multiple"
               set candidate to missing value
+              set pausedCount to 0
+              set pausedTab to missing value
               repeat with tabRef in matchesList
                 set probeTab to contents of tabRef
                 try
@@ -77,6 +79,9 @@ enum Player: String, CaseIterable {
                   if probeResult is "active" then
                     if candidate is not missing value then return "TITT:multiple"
                     set candidate to probeTab
+                  else if probeResult is "pausedMatch" then
+                    set pausedCount to pausedCount + 1
+                    set pausedTab to probeTab
                   else if probeResult is not "inactive" then
                     return "TITT:multiple"
                   end if
@@ -84,6 +89,7 @@ enum Player: String, CaseIterable {
                   return "TITT:multiple"
                 end try
               end repeat
+              if candidate is missing value and pausedCount is 1 then set candidate to pausedTab
               if candidate is missing value then return "TITT:multiple"
             end if
             if pageCode is not "" then
@@ -520,7 +526,8 @@ final class Media: ObservableObject {
     } else if player.web {
       let script = browserDetails && !browserScriptBlocked ? DeezerPage.script() : ""
       runAppleScript(
-        player.browserScript, [script, "read", script.isEmpty ? "" : DeezerPage.script("probe")],
+        player.browserScript,
+        [script, "read", script.isEmpty ? "" : DeezerPage.script("probe", expected: playback.key)],
         completion: finish)
     } else {
       runAppleScript(player.nativeSnapshotScript, completion: finish)
@@ -664,7 +671,9 @@ final class Media: ObservableObject {
         deezer.evaluate(script, completion: finish)
       } else {
         runAppleScript(
-          player.browserScript, [script, "control", DeezerPage.script("probe")], completion: finish)
+          player.browserScript,
+          [script, "control", DeezerPage.script("probe", expected: playback.key)],
+          completion: finish)
       }
     } else if let id = player.id, let command = action.nativeCommand(for: player),
       !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
@@ -706,7 +715,8 @@ extension Media {
     let script = DeezerPage.script("library")
     if player.web {
       runAppleScript(
-        player.browserScript, [script, "control", DeezerPage.script("probe")], completion: done)
+        player.browserScript,
+        [script, "control", DeezerPage.script("probe", expected: playback.key)], completion: done)
     } else {
       deezer.evaluate(script, completion: done)
     }
@@ -748,7 +758,10 @@ extension Media {
     if player.web {
       runAppleScript(
         player.browserScript,
-        [DeezerPage.script("playlists"), "control", DeezerPage.script("probe")], completion: finish)
+        [
+          DeezerPage.script("playlists"), "control",
+          DeezerPage.script("probe", expected: playback.key),
+        ], completion: finish)
     } else {
       deezer.evaluate(DeezerPage.script("playlists"), completion: finish)
     }
@@ -764,7 +777,10 @@ extension Media {
       if browserDetails && enabled {
         runAppleScript(
           source.browserScript,
-          [DeezerPage.script("playlist:" + item.id), "control", DeezerPage.script("probe")]
+          [
+            DeezerPage.script("playlist:" + item.id), "control",
+            DeezerPage.script("probe", expected: playback.key),
+          ]
         ) { [weak self] result in
           if result == "ok" {
             NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.activate()

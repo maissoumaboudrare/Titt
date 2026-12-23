@@ -147,7 +147,7 @@ enum DeezerPage {
         session?.playbackState === 'playing' ? true :
         session?.playbackState === 'paused' ? false : pause ? true : play ? false : null;
 
-      if (action === 'probe') return playing === true ? 'active' : playing === false ? 'inactive' : 'unknown';
+      if (action === 'probe') return playing === true ? 'active' : playing === false ? (expected && key === expected ? 'pausedMatch' : 'inactive') : 'unknown';
       if (action === 'read') {
         return JSON.stringify({
           title, artist, album, tabTitle: str(document.title), key, playing, elapsed, duration,

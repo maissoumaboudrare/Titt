@@ -277,4 +277,9 @@ for width: CGFloat in [640, 720, 1100] {
     if n > 0 { check(abs(w.reduce(0, +) + CGFloat(n - 1) - width) < 0.001, "no overflow") }
   }
 }
+check(seekPosition(50, 200, 120) == 30, "scrub")
+check(seekPosition(-1, 200, 120) == 0, "scrub before start")
+check(seekPosition(300, 200, 120) == 120, "scrub after end")
+check(seekPosition(10, 0, 120) == 0, "zero width")
+check(seekPosition(.nan, 200, 120) == 0, "invalid pointer")
 print("\(n) checks passed")

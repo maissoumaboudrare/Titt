@@ -426,3 +426,8 @@ struct WidgetLayout {
     return weights.map { minimum + remaining * $0 / total }
   }
 }
+
+func seekPosition(_ x: Double, _ width: Double, _ duration: Double) -> Double {
+  guard x.isFinite, width.isFinite, width > 0, duration.isFinite, duration > 0 else { return 0 }
+  return min(1, max(0, x / width)) * duration
+}
