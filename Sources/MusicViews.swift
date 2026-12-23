@@ -321,6 +321,10 @@ struct PlaylistShelf: View {
   @ViewState var url = ""
   @ViewState var name = ""
   @ViewState var result = ""
+  @ViewState private var found = [PlaylistEntry]()
+  @ViewState private var selection = Set<String>()
+  @ViewState private var filter = ""
+  @ViewState private var importing = false
   private var entries: [PlaylistEntry] {
     (try? JSONDecoder().decode([PlaylistEntry].self, from: saved)) ?? []
   }
@@ -333,55 +337,116 @@ struct PlaylistShelf: View {
         icon("chevron.left", "Retour", close)
         Text("Mes playlists").bold()
         Spacer()
-        if media.source != .desktop {
+        if !found.isEmpty {
+          Button("Annuler") {
+            found = []
+            filter = ""
+            result = ""
+          }
+          Button("Ajouter (\(selection.count))") {
+            let existing = Set(entries.map(\.id))
+            let added = found.filter { selection.contains($0.id) && !existing.contains($0.id) }
+            save(added + entries)
+            found = []
+            filter = ""
+            result = "\(added.count) lien(s) ajouté(s) sur ce Mac."
+          }.disabled(selection.isEmpty)
+        } else if media.source != .desktop {
           Button("Deezer") { media.library { result = $0 } }.help(
             "Ouvrir tes playlists dans Deezer")
-          Button("Importer") {
+          Button(importing ? "Lecture…" : "Importer") {
+            importing = true
             media.importPlaylists { items, message in
-              var merged = entries
-              for item in items where !merged.contains(where: { $0.id == item.id }) {
-                merged.append(item)
-              }
-              if !items.isEmpty { save(merged) }
-              result = message
+              importing = false
+              let existing = Set(entries.map(\.id))
+              found = items.filter { !existing.contains($0.id) }
+              selection = []
+              filter = ""
+              result =
+                !items.isEmpty && found.isEmpty ? "Ces playlists sont déjà enregistrées." : message
             }
-          }.help("Lis les liens des playlists visibles dans ta page Deezer.")
+          }.disabled(importing).help("Choisir les liens de playlists de la page Deezer.")
         }
       }
-      HStack {
-        TextField("Nom", text: $name).frame(maxWidth: 80)
-        TextField("Lien Deezer", text: $url)
-        icon("plus", "Garder ce lien") {
-          guard let item = PlaylistEntry.parse(url, name: name) else {
-            result = "Lien Deezer /playlist/… requis"
-            return
+      if !found.isEmpty {
+        TextField("Rechercher dans les listes détectées", text: $filter)
+        HStack {
+          Text("Sélectionne les listes à conserver.").font(.caption)
+          Spacer()
+          Button("Tout cocher") {
+            selection.formUnion(
+              found.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }
+                .map(\.id))
+          }.controlSize(.small)
+        }
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 6) {
+            ForEach(
+              found.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }
+            ) { item in
+              Toggle(
+                item.name,
+                isOn: Binding(
+                  get: { selection.contains(item.id) },
+                  set: { on in
+                    if on { selection.insert(item.id) } else { selection.remove(item.id) }
+                  })
+              ).lineLimit(1)
+            }
           }
-          save([item] + entries.filter { $0.id != item.id })
-          url = ""
-          name = ""
-          result = ""
         }
-      }
-      Text(
-        result.isEmpty
-          ? "Ouvre tes playlists dans Deezer puis importe les liens visibles, ou colle un lien."
-          : result
-      )
-      .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-      ScrollView {
-        ForEach(entries) { item in
-          HStack {
-            if media.playback.playablePlaylist == item.id {
-              icon("play.circle.fill", "Écouter la playlist ouverte") {
-                media.perform(.start(item.id))
+      } else {
+        HStack {
+          TextField("Nom", text: $name).frame(maxWidth: 80)
+          TextField("Lien Deezer", text: $url)
+          icon("plus", "Garder ce lien") {
+            guard let item = PlaylistEntry.parse(url, name: name) else {
+              result = "Lien Deezer /playlist/… requis"
+              return
+            }
+            save([item] + entries.filter { $0.id != item.id })
+            url = ""
+            name = ""
+            result = ""
+          }
+        }
+        Text(
+          result.isEmpty
+            ? "Ouvre tes playlists dans Deezer puis importe les liens visibles, ou colle un lien."
+            : result
+        )
+        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        if entries.count > 3 { TextField("Filtrer mes playlists", text: $filter) }
+        ScrollView {
+          LazyVStack {
+            ForEach(
+              entries.filter {
+                entries.count <= 3 || filter.isEmpty
+                  || $0.name.localizedCaseInsensitiveContains(filter)
+              }
+            ) { item in
+              HStack {
+                if media.playback.playablePlaylist == item.id {
+                  icon("play.circle.fill", "Écouter la playlist ouverte") {
+                    media.perform(.start(item.id))
+                  }
+                }
+                Button(item.name) { media.openPlaylist(item) }.buttonStyle(.plain).lineLimit(1)
+                Spacer()
+                icon("xmark", "Oublier ce lien") { save(entries.filter { $0.id != item.id }) }
               }
             }
-            Button(item.name) { media.openPlaylist(item) }.buttonStyle(.plain).lineLimit(1)
-            Spacer()
-            icon("xmark", "Oublier ce lien") { save(entries.filter { $0.id != item.id }) }
           }
         }
       }
     }.padding(.vertical, 5)
+      .onChange(of: media.enabled) {
+        importing = false
+        found = []
+      }
+      .onChange(of: media.browserDetails) {
+        importing = false
+        found = []
+      }
   }
 }

@@ -341,6 +341,11 @@ final class Media: ObservableObject {
 
   init() {
     guard !testing else { return }
+    deezer.signals.changed = { [weak self] in
+      guard let self, self.source == .integrated, self.enabled else { return }
+      self.lastRead = .distantPast
+      self.refresh()
+    }
     let center = NSWorkspace.shared.notificationCenter
     applications = [
       NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
@@ -727,6 +732,10 @@ extension Media {
       guard let self, self.source == player, self.enabled, !player.web || self.browserDetails else {
         return
       }
+      guard value != "TITT:multiple" else {
+        receive([], "Garde un seul lecteur Deezer actif pour importer.")
+        return
+      }
       let items =
         value.flatMap { try? JSONDecoder().decode([PlaylistEntry].self, from: Data($0.utf8)) }?
         .filter { $0.url != nil && !$0.name.isEmpty } ?? []
@@ -788,6 +797,9 @@ struct PlaylistEntry: Codable, Identifiable, Equatable {
   static func parse(_ raw: String, name: String) -> PlaylistEntry? {
     guard let u = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
       DeezerPage.allowed(u),
+      u.path.range(
+        of: #"^/(?:[A-Za-z]{2}(?:-[A-Za-z]{2})?/)?playlist/[0-9]{1,20}/?$"#,
+        options: .regularExpression) != nil,
       let host = u.host, ["www.deezer.com", "deezer.com"].contains(host),
       u.pathComponents.dropLast().last == "playlist", let id = u.pathComponents.last
     else { return nil }

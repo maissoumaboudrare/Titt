@@ -140,7 +140,8 @@ enum DeezerPage {
         const token = id && start && start.getAttribute('aria-disabled') !== 'true' ? (current+1+offset)+':'+id : null;
         return {name,artist,token,start};
       }).filter(entry => entry.name);
-      const key = title ? JSON.stringify([title, artist, album]) : null;
+      const trackID = find('a[href*="/track/"]', player)?.pathname?.match(/\/track\/(\d{1,20})\/?$/)?.[1];
+      const key = title ? JSON.stringify([title, artist, album, trackID ?? null]) : null;
       const seekable = !!key && elapsed !== null && (audio ? (audio.seekable?.length ?? 0) > 0 : progressValue !== null);
       const playing = audio ? !audio.paused && !audio.ended :
         session?.playbackState === 'playing' ? true :
@@ -221,7 +222,54 @@ enum DeezerPage {
   }
 }
 
+// Deliver a signal, never page data or commands. The page cannot call the
+// handler in the isolated content world. Coalesce successive player changes.
+final class PlayerSignals: NSObject, WKScriptMessageHandler {
+  var changed: () -> Void = {}
+  func install(in config: WKWebViewConfiguration) {
+    let source = #"""
+      (() => {
+        if (!['https://deezer.com','https://www.deezer.com'].includes(location.origin)) return;
+        let scheduled = false;
+        const signal = () => {
+          if (scheduled) return;
+          scheduled = true;
+          setTimeout(() => {
+            scheduled = false;
+            window.webkit.messageHandlers.playerChanged.postMessage('refresh');
+          }, 140);
+        };
+        for (const type of ['play','pause','seeked','ended','loadedmetadata','volumechange','emptied'])
+          document.addEventListener(type, ev => { if (ev.target instanceof HTMLMediaElement) signal() }, true);
+        const selector = 'title,[data-testid="lyrics_active_line"],[data-testid="lyrics_line"],.lyrics-line,.player-bottom a,[data-testid="player"] a,[data-testid="queue_list"]';
+        new MutationObserver(records => {
+          for (const record of records) {
+            const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+            if (el?.closest(selector)) { signal(); return; }
+          }
+        }).observe(document.documentElement, {subtree:true, childList:true, characterData:true,
+           attributes:true,attributeFilter:['aria-current','href','data-testid']});
+        signal();
+      })()
+      """#
+    let world = WKContentWorld.world(name: "TittPlayer")
+    config.userContentController.add(self, contentWorld: world, name: "playerChanged")
+    config.userContentController.addUserScript(
+      WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: world)
+    )
+  }
+  func userContentController(
+    _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
+  ) {
+    guard message.frameInfo.isMainFrame, message.body as? String == "refresh",
+      let url = message.frameInfo.request.url, DeezerPage.allowed(url)
+    else { return }
+    changed()
+  }
+}
+
 final class DeezerWindow: NSObject, WKNavigationDelegate {
+  let signals = PlayerSignals()
   private var window: NSWindow?
   private var web: WKWebView?
   var isOpen: Bool { web != nil }
@@ -233,6 +281,7 @@ final class DeezerWindow: NSObject, WKNavigationDelegate {
       return
     }
     let config = WKWebViewConfiguration()
+    signals.install(in: config)
     config.mediaTypesRequiringUserActionForPlayback = []
     let view = WKWebView(frame: .zero, configuration: config)
     let win = NSWindow(
@@ -253,8 +302,18 @@ final class DeezerWindow: NSObject, WKNavigationDelegate {
 
   func openPlaylist(_ url: URL) {
     guard DeezerPage.allowed(url) else { return }
-    open()
-    web?.load(URLRequest(url: url))
+    if let web, let current = web.url, DeezerPage.allowed(current), let id = url.pathComponents.last
+    {
+      open()
+      evaluate(DeezerPage.script("playlist:" + id)) { [weak self, weak web] result in
+        if result != "ok", let web, self?.web === web, web.url == current {
+          web.load(URLRequest(url: url))
+        }
+      }
+    } else {
+      open()
+      web?.load(URLRequest(url: url))
+    }
   }
   func stop() {
     web?.pauseAllMediaPlayback()

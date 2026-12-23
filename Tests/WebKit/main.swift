@@ -5,6 +5,10 @@ import WebKit
 let app = NSApplication.shared
 let configuration = WKWebViewConfiguration()
 configuration.websiteDataStore = .nonPersistent()
+let signals = PlayerSignals()
+var received = 0
+signals.changed = { received += 1 }
+signals.install(in: configuration)
 let view = WKWebView(frame: .zero, configuration: configuration)
 let html = """
   <!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'">
@@ -82,6 +86,22 @@ func test() async throws {
   check(
     try await evalJS(DeezerPage.script("toggle", expected: key)) == "changed", "changement de piste"
   )
+  try await Task.sleep(nanoseconds: 400_000_000)
+  let initial = received
+  check(initial > 0, "signal initial")
+  check(
+    try await evalJS("typeof window.webkit?.messageHandlers?.playerChanged") == "undefined",
+    "isolation du script")
+  _ = try await evalJS(
+    "for(let i=0;i<20;i++)document.querySelector('[data-testid=lyrics_active_line]').textContent=String(i);'ok'"
+  )
+  try await Task.sleep(nanoseconds: 400_000_000)
+  check(received == initial + 1, "regroupement des changements de paroles")
+  _ = try await evalJS(
+    "const a = document.createElement('audio');document.body.appendChild(a);a.dispatchEvent(new Event('pause'));'ok'"
+  )
+  try await Task.sleep(nanoseconds: 400_000_000)
+  check(received == initial + 2, "événement audio")
   print(count, "contrôles WebKit sur page locale OK")
 }
 final class Delegate: NSObject, WKNavigationDelegate {
