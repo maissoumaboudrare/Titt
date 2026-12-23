@@ -1,4 +1,4 @@
-# Matrice fonctionnelle · Titt 0.4.1
+# Matrice fonctionnelle · Titt 0.5.0
 
 Relevé du 17 décembre 2026. La [présentation française](https://getnotchnook.com/fr/) annonce 37 fonctions. Les [23 entrées du journal Pro 2.0](https://getnotchnook.com/changelog) regroupent plusieurs usages. Ce tableau les décompose et inclut les demandes complémentaires du projet. Le [journal Classic](https://getnotchnook.com/whats-new) sert aux régressions. Les fonctions propres à Windows, la facturation, les promotions et les autres produits ne font pas partie du périmètre.
 
@@ -39,7 +39,7 @@ Une ligne correspond à une capacité vérifiable. Les six états sont exclusifs
 | Musique | Volume du lecteur | Partielle | Média HTML accessible ou AppleScript |
 | Musique | Favoris | Partielle | Bouton identifiable et morceau inchangé exigés |
 | Musique | File et morceau suivant | Partielle | Jusqu’à 24 lignes exposées, sélection si bouton et identifiant cohérents. Test sur page locale. |
-| Musique | Paroles synchronisées | Partielle | Volet à trois lignes, signal WebKit déclenché par le site. Pas de synchronisation si les lignes sont absentes. |
+| Musique | Paroles synchronisées | Partielle | Volet à trois lignes, signal WebKit déclenché par le site. Import LRC local synchronisé si la position est fournie. Pas de catalogue externe. |
 | Musique | Playlists Deezer | Partielle | Import sélectif, recherche, liens locaux, lancement si le bouton de la liste ouverte est identifiable. |
 | Musique | Validation des liens de playlists | Testée automatiquement | Déduplication et suppression des paramètres, cas hostiles |
 | Musique | Bibliothèque Deezer complète et synchronisée | Bloquée techniquement | Autorisation OAuth et accès développeur non disponibles pour ce projet |
@@ -85,7 +85,7 @@ Une ligne correspond à une capacité vérifiable. Les six états sont exclusifs
 | Fichiers | Historique du presse-papiers | Partielle | Textes en mémoire, recherche, filtres, tri et favoris de session dans le panneau inférieur. Pas de collections personnalisées. |
 | Fichiers | Exclusion des contenus marqués sensibles | Testée automatiquement | Types de presse-papiers, sans garantie sur les secrets en texte ordinaire |
 | Productivité | Notes et fenêtre étendue | Implémentée | Brouillon local partagé avec le widget |
-| Productivité | Notes enrichies multiples | Absente | Texte simple |
+| Productivité | Notes enrichies multiples | Implémentée | Notes locales multiples, recherche, aperçu Markdown en ligne, suppression confirmée. Pas de traitement de texte WYSIWYG. |
 | Productivité | Tâches, priorité, achèvement et restauration | Partielle | Liste et historique de Focus, tâches datées dans Agenda. Listes séparées. |
 | Productivité | Compte à rebours et reprise | Testée automatiquement | Échéance, pause, réveil, sérialisation |
 | Productivité | Pomodoro réglable | Testée automatiquement | Travail, pauses, cycles et migration 0.2 |

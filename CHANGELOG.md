@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.5.0 · préversion
+
+Paroles LRC locales synchronisées avec le lecteur, transition des lignes et recherche dans la piste par clic sur une ligne. Carnet de notes multiples avec recherche et aperçu Markdown. L’ancienne note est reprise au premier accès.
+
 ## 0.4.1 · préversion
 
 Reprise de Deezer après une pause avec plusieurs onglets si la piste est identifiable sans ambiguïté. Barre de progression élargie au survol, déplacement par clic ou glissement et réglage VoiceOver par pas de cinq secondes. Transition de pochette.

@@ -1,4 +1,4 @@
-# Architecture de Titt 0.4.1
+# Architecture de Titt 0.5.0
 
 ## Processus et interfaces
 
