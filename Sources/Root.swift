@@ -324,6 +324,9 @@ struct Root: View {
           if clips {
             HStack {
               TextField("Rechercher", text: $search)
+              icon("rectangle.bottomthird.inset.filled", "Ouvrir en bas de l’écran") {
+                m.openShelf()
+              }
               Button("Effacer") { m.clips = [] }
             }
             ScrollView {

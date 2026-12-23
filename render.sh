@@ -31,5 +31,5 @@ echo "JPEG PDF TXT OK"
 for i in {0..15}; do test -s "build/settings-$i.png"; done
 ditto -c -k --keepParent build/check.txt build/check.zip
 unzip -tq build/check.zip
-for name in compact drop-zones music-{expanded,playing,queue,library,lyrics} minimum-{2,3,4,5,12}; do test -s "build/$name.png"; done
+for name in compact shelf widgets drop-zones music-{expanded,playing,queue,library,lyrics} minimum-{2,3,4,5,12}; do test -s "build/$name.png"; done
 echo "Panneaux, préférences et ZIP OK"

@@ -5,7 +5,7 @@ import SwiftUI
 import UserNotifications
 
 let version =
-  Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
+  Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.0"
 let sections = [
   "Général", "Apparence", "Widgets", "Musique", "Audio", "Calendrier", "Fichiers", "Productivité",
   "Activités", "Agents", "Permissions", "Raccourcis", "Connexion", "Mise à jour", "Diagnostic",
@@ -173,6 +173,7 @@ struct Preferences: View {
       Text("Un texte ordinaire peut contenir un secret. L’historique disparaît en quittant Titt.")
       Button("Effacer les extraits") { m.clips = [] }
     case 7:
+      FocusAudioOptions(audio: m.focusAudio, model: m)
       Section("Prochain Pomodoro") {
         Stepper("Travail · \(work) min", value: $work, in: 1...180)
         Stepper("Pause · \(short) min", value: $short, in: 1...60)
@@ -237,7 +238,7 @@ struct Preferences: View {
     case 11:
       Toggle("Raccourcis globaux", isOn: $hotkeys).onChange(of: hotkeys) { m.refreshKeys() }
       Text(
-        "⌃⌥T ouvre ou replie Titt. ⌃⌥1 à ⌃⌥9 ouvrent les neuf premiers panneaux dans l’ordre d’origine. Échap replie le panneau actif."
+        "⌃⌥T ouvre ou replie Titt. ⌃⌥1 à ⌃⌥9 ouvrent les neuf premiers panneaux dans l’ordre d’origine. Avec ⌃⌥, utilise 0 pour Activités, K pour Terminal, M pour Messages, A pour Agents et V pour le presse-papiers. Échap replie le panneau actif."
       )
       Text(m.keyStatus).foregroundStyle(.secondary)
       Toggle(

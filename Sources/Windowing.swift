@@ -30,7 +30,8 @@ final class GlobalKeys {
     guard active else { return "" }
     let codes = [
       kVK_ANSI_T, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6,
-      kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9,
+      kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9, kVK_ANSI_0, kVK_ANSI_K, kVK_ANSI_M, kVK_ANSI_A,
+      kVK_ANSI_V,
     ]
     var unavailable = [String]()
     for (i, key) in codes.enumerated() {
@@ -43,7 +44,7 @@ final class GlobalKeys {
       {
         refs.append(ref)
       } else {
-        unavailable.append(i == 0 ? "T" : String(i))
+        unavailable.append(String(Array("T1234567890KMAV")[i]))
       }
     }
     return unavailable.isEmpty

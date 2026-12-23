@@ -82,7 +82,12 @@ final class Model: ObservableObject {
   @Published var completed = prefs.stringArray(forKey: "completed") ?? [] {
     didSet { prefs.set(completed, forKey: "completed") }
   }
-  @Published var clips = [String]()
+  let focusAudio = FocusAudio()
+  var openShelf: () -> Void = {}
+  @Published var starred = Set<String>()
+  @Published var clips = [String]() {
+    didSet { if !starred.isEmpty { starred.formIntersection(clips) } }
+  }
   @Published var clock = ClockState()
   @Published var finished = false
   private var lastCopy: Int?
@@ -97,8 +102,10 @@ final class Model: ObservableObject {
     clock = stored.clock
     cycle = stored.cycle
     advance(Date())
+    focusAudio.update(self)
   }
   func persist() {
+    focusAudio.update(self)
     saveLocal(SessionState(clock: clock, cycle: cycle), "timerSession")
   }
   func reset() {

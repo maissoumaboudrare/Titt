@@ -11,6 +11,7 @@ final class Panel: NSPanel {
 final class Delegate: NSObject, NSApplicationDelegate {
   let m = Model()
   var panel: Panel!
+  var shelf: Panel?
   var button: NSStatusItem!
   var windows = [String: NSWindow]()
   var handlesByScreen = [NSScreen: Panel]()
@@ -20,6 +21,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
   var powerSource: CFRunLoopSource?
   lazy var keys = GlobalKeys { [weak self] key in
     guard let self, self.panel.attachedSheet == nil else { return }
+    if key == 14 {
+      self.toggleShelf()
+      return
+    }
     if key == 0 {
       self.toggle()
     } else {
@@ -33,7 +38,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
   func applicationWillTerminate(_ note: Notification) {
     if let powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes) }
     m.shell.stop()
-    m.persist()
+    saveLocal(SessionState(clock: m.clock, cycle: m.cycle), "timerSession")
   }
   func applicationDidFinishLaunching(_ note: Notification) {
     panel = Panel(
@@ -49,6 +54,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
       .canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle,
     ]
     panel.hide = { [weak self] in self?.m.show(false) }
+    m.openShelf = { [weak self] in self?.toggleShelf() }
     m.resize = { [weak self] in self?.layout() }
     m.preferences = { [weak self] section in self?.showSettings(section) }
     m.openEditor = { [weak self] prompter in self?.edit(prompter) }
@@ -64,7 +70,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
     button.button?.image = NSImage(systemSymbolName: "eye", accessibilityDescription: "Titt")
     let menu = NSMenu()
     for (label, action) in [
-      ("Ouvrir / Replier", #selector(toggle)), ("Réglages", #selector(settings)),
+      ("Ouvrir / Replier", #selector(toggle)), ("Presse-papiers", #selector(toggleShelf)),
+      ("Réglages", #selector(settings)),
       ("Quitter Titt", #selector(quit)),
     ] {
       let item = menu.addItem(withTitle: label, action: action, keyEquivalent: "")
@@ -126,6 +133,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
       self.m.show(false)
     }
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+      if let shelf = self?.shelf, e.window === shelf, e.keyCode == 53 {
+        shelf.hide()
+        return nil
+      }
       if e.window === self?.panel && self?.panel.firstResponder is NSTextView {
         self?.m.pinned = true
       }
@@ -280,11 +291,18 @@ let app = NSApplication.shared
       try render("music-" + name, model.panelSize)
     }
     model.media.clear()
-    try snapshot(FileDestinations(selected:.airDrop,temporary:false).preferredColorScheme(.dark).padding(18).background(.black), CGSize(width:660,height:210), "drop-zones")
+    try snapshot(
+      FileDestinations(selected: .airDrop, temporary: false).preferredColorScheme(.dark).padding(18)
+        .background(.black), CGSize(width: 660, height: 210), "drop-zones")
     for player in [Player.chrome, .safari, .music] {
       let code = player.web ? player.browserScript : player.nativeSnapshotScript
       try code.write(toFile: "build/\(player.id!).applescript", atomically: true, encoding: .utf8)
     }
+    try snapshot(
+      WidgetComposer(
+        layout: WidgetLayout([1, 7, 6, 3], ""), split: .constant(0.5), save: { _ in }, done: {}
+      ).padding(10).background(.black), CGSize(width: 650, height: 140), "widgets")
+    try snapshot(ClipShelf(model: model, close: {}), CGSize(width: 860, height: 214), "shelf")
     for i in sections.indices {
       try snapshot(
         Preferences(m: model, media: model.media, selection: i), CGSize(width: 830, height: 630),
