@@ -28,6 +28,16 @@ func saveLocal<T: Encodable>(_ value: T, _ key: String) {
 }
 
 final class Model: ObservableObject {
+  @Published var book: Notebook = {
+    let old = Notebook(testing ? "" : prefs.string(forKey: "note") ?? "")
+    let saved = restored("notebook", old)
+    return saved.notes.isEmpty ? old : saved
+  }()
+  { didSet { saveLocal(book, "notebook") } }
+  var note: String {
+    get { book.notes[book.index].text }
+    set { book.notes[book.index].text = newValue }
+  }
   let store = EKEventStore()
   let media = Media()
   let activity = Activity()

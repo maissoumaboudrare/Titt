@@ -303,6 +303,7 @@ let app = NSApplication.shared
         layout: WidgetLayout([1, 7, 6, 3], ""), split: .constant(0.5), save: { _ in }, done: {}
       ).padding(10).background(.black), CGSize(width: 650, height: 140), "widgets")
     try snapshot(ClipShelf(model: model, close: {}), CGSize(width: 860, height: 214), "shelf")
+    try snapshot(NotesWindow(model: model), CGSize(width: 740, height: 490), "notes-library")
     for i in sections.indices {
       try snapshot(
         Preferences(m: model, media: model.media, selection: i), CGSize(width: 830, height: 630),

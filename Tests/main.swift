@@ -282,4 +282,22 @@ check(seekPosition(-1, 200, 120) == 0, "scrub before start")
 check(seekPosition(300, 200, 120) == 120, "scrub after end")
 check(seekPosition(10, 0, 120) == 0, "zero width")
 check(seekPosition(.nan, 200, 120) == 0, "invalid pointer")
+
+let lyricTest = Lyrics("[ar:Artiste]\n[00:02.30][00:04.30]Bonjour\n[00:03.30]Monde\n[offset:+300]")!
+check(lyricTest.lines.count == 3, "repeated timestamp")
+check(lyricTest.current(1.0) == -1, "before first lyric")
+check(lyricTest.current(2.1) == 0 && lyricTest.current(3.1) == 1, "offset")
+check(lyricTest.current(5) == 2 && lyricTest.current(2.1) == 0, "rewind")
+check(Lyrics("[00:99]invalid") == nil && Lyrics("plain") == nil, "invalid lyrics")
+let decodedLyrics = try JSONDecoder().decode(Lyrics.self, from: JSONEncoder().encode(lyricTest))
+check(decodedLyrics == lyricTest, "saved lyrics")
+var bookTest = Notebook("ancien texte")
+bookTest.add()
+bookTest.notes[bookTest.index].text = "**Nouveau**"
+let readBook = try JSONDecoder().decode(Notebook.self, from: JSONEncoder().encode(bookTest))
+check(readBook.notes[readBook.index].text == "**Nouveau**", "selected note")
+bookTest.remove()
+bookTest.remove()
+check(
+  bookTest.notes.count == 1 && bookTest.notes[0].text == "ancien texte", "migration and last note")
 print("\(n) checks passed")

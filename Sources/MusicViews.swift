@@ -18,7 +18,11 @@ struct MusicWorkspace: View {
       return
     }
     detail = panel
-    if panel == .lyrics && state.lyric.isEmpty && media.can(.lyrics) { media.perform(.lyrics) }
+    if panel == .lyrics && state.lyric.isEmpty && media.localLyrics[media.lyricKey] == nil
+      && media.can(.lyrics)
+    {
+      media.perform(.lyrics)
+    }
     if panel == .queue && state.entries.isEmpty && state.upcoming.isEmpty && media.can(.queue) {
       media.perform(.queue)
     }
@@ -105,10 +109,11 @@ struct MusicWorkspace: View {
         }
       } else {
         HStack(spacing: 4) {
-          if isDeezer {
+          if isDeezer || state.elapsed != nil {
             icon("text.quote", "Paroles") { select(.lyrics) }
               .foregroundStyle(detail == .lyrics ? Color.mint : .white)
-              .disabled(!state.lyrics && state.lyric.isEmpty && detail != .lyrics)
+              .disabled(
+                !state.lyrics && state.lyric.isEmpty && state.elapsed == nil && detail != .lyrics)
             icon("list.bullet", "File d’attente") { select(.queue) }
               .foregroundStyle(detail == .queue ? Color.mint : .white)
               .disabled(
@@ -164,23 +169,7 @@ struct MusicWorkspace: View {
     switch detail {
     case .options: MusicOptions(media: media) { detail = .playlists }
     case .playlists: PlaylistShelf(media: media) { detail = .options }
-    case .lyrics:
-      if state.lyric.isEmpty {
-        empty("Paroles", "Ouvre les paroles synchronisées dans Deezer.")
-      } else {
-        VStack(alignment: .leading, spacing: 10) {
-          Text(state.previousLine).foregroundStyle(.white.opacity(0.35)).lineLimit(1)
-          Text(state.lyric).font(.system(size: 17, weight: .bold)).lineLimit(3).fixedSize(
-            horizontal: false, vertical: true
-          )
-          .id(state.lyric).transition(
-            animated
-              ? .asymmetric(insertion: .offset(y: 10).combined(with: .opacity), removal: .opacity)
-              : .identity)
-          Text(state.nextLine).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
-        }.font(.headline).frame(maxWidth: .infinity, alignment: .leading).animation(
-          motion, value: state.lyric)
-      }
+    case .lyrics: LyricPanel(media: media)
     case .queue:
       if state.entries.isEmpty && state.upcoming.isEmpty {
         empty("File d’attente", "Ouvre la file dans Deezer pour lire les titres visibles.")

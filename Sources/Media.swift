@@ -286,6 +286,13 @@ func runAppleScript(
 }
 
 final class Media: ObservableObject {
+  @Published var localLyrics = restored("lyricsBySong", [String: Lyrics]()) {
+    didSet { saveLocal(localLyrics, "lyricsBySong") }
+  }
+  var lyricKey: String {
+    guard !playback.title.isEmpty else { return "" }
+    return [playback.title, playback.artist, playback.album].joined(separator: "\u{1f}")
+  }
   let deezer = DeezerWindow()
   @Published private(set) var playback = Playback()
   @Published private(set) var hint = "Active le suivi du lecteur."

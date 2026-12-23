@@ -117,6 +117,10 @@ extension Delegate {
       size: CGSize(width: 830, height: 630))
   }
   func edit(_ prompter: Bool) {
+    if !prompter {
+      openWindow("Notes · Titt", NotesWindow(model: m), size: CGSize(width: 740, height: 490))
+      return
+    }
     openWindow(
       prompter ? "Scripts · Titt" : "Notes · Titt", LargeEditor(prompter: prompter),
       size: CGSize(width: 640, height: 490))

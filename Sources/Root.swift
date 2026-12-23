@@ -55,7 +55,7 @@ struct Root: View {
   @AppStorage("glass") var glass = false
   @AppStorage("tint") var tint = 0
   @AppStorage("clips") var clips = false
-  @AppStorage("note") var note = ""
+
   @AppStorage("hidden") var hidden = ""
   @AppStorage("third") var third = 6
   @AppStorage("fourth") var fourth = 3
@@ -311,11 +311,11 @@ struct Root: View {
       HStack {
         VStack(alignment: .leading) {
           HStack {
-            Text("Notes locales").bold()
+            Text(m.book.notes[m.book.index].title).bold().lineLimit(1)
             Spacer()
             icon("arrow.up.left.and.arrow.down.right", "Éditeur") { m.openEditor(false) }
           }
-          TextEditor(text: $note).scrollContentBackground(.hidden)
+          TextEditor(text: $m.note).scrollContentBackground(.hidden)
         }.tile()
         VStack(alignment: .leading) {
           Toggle("Historique du texte copié", isOn: $clips).onChange(of: clips) { _, v in
@@ -360,7 +360,7 @@ struct Root: View {
     case 4:
       VStack(alignment: .leading) {
         Text("Notes").bold()
-        TextEditor(text: $note).scrollContentBackground(.hidden)
+        TextEditor(text: $m.note).scrollContentBackground(.hidden)
       }.tile()
     case 5:
       VStack(alignment: .leading) {

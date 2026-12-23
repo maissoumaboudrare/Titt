@@ -431,3 +431,74 @@ func seekPosition(_ x: Double, _ width: Double, _ duration: Double) -> Double {
   guard x.isFinite, width.isFinite, width > 0, duration.isFinite, duration > 0 else { return 0 }
   return min(1, max(0, x / width)) * duration
 }
+
+struct Lyrics: Codable, Equatable {
+  struct Line: Codable, Equatable {
+    let time: Double
+    let text: String
+  }
+  let lines: [Line]
+  init?(_ raw: String) {
+    var offset = 0.0
+    var items = [Line]()
+    for row in raw.split(whereSeparator: \.isNewline) {
+      var rest = row[...]
+      var times = [Double]()
+      while rest.first == "[", let end = rest.firstIndex(of: "]") {
+        let tag = rest[rest.index(after: rest.startIndex)..<end]
+        rest = rest[rest.index(after: end)...]
+        if tag.hasPrefix("offset:"), let ms = Int(tag.dropFirst(7)), (-60000...60000).contains(ms) {
+          offset = Double(ms) / 1000
+          continue
+        }
+        let parts = tag.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2, let minute = Int(parts[0]), (0...999).contains(minute),
+          parts[1].allSatisfy({ $0.isNumber || $0 == "." }), let seconds = Double(parts[1]),
+          (0..<60).contains(seconds)
+        else { continue }
+        times.append(Double(minute * 60) + seconds)
+      }
+      let text = rest.trimmingCharacters(in: .whitespaces)
+      for time in times { items.append(Line(time: time, text: text)) }
+    }
+    guard items.contains(where: { !$0.text.isEmpty }) else { return nil }
+    lines = items.sorted { $0.time < $1.time }.map {
+      Line(time: max(0, $0.time - offset), text: $0.text)
+    }
+  }
+  func current(_ time: Double) -> Int {
+    var low = 0
+    var high = lines.count
+    while low < high {
+      let mid = (low + high) / 2
+      if lines[mid].time <= time { low = mid + 1 } else { high = mid }
+    }
+    return low - 1
+  }
+}
+
+struct Notebook: Codable {
+  struct Note: Identifiable, Codable {
+    let id: UUID
+    var title: String
+    var text: String
+  }
+  var notes: [Note]
+  var selected: UUID
+  init(_ legacy: String) {
+    let first = Note(id: UUID(), title: "Note rapide", text: legacy)
+    notes = [first]
+    selected = first.id
+  }
+  var index: Int { notes.firstIndex { $0.id == selected } ?? 0 }
+  mutating func add() {
+    let item = Note(id: UUID(), title: "Note \(notes.count+1)", text: "")
+    notes.insert(item, at: 0)
+    selected = item.id
+  }
+  mutating func remove() {
+    guard notes.count > 1 else { return }
+    notes.remove(at: index)
+    selected = notes[0].id
+  }
+}
