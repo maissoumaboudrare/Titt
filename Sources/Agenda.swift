@@ -242,8 +242,8 @@ struct AgendaView: View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 5) {
         if !compact && m.panelSize.width < 800 {
-          icon("calendar","Mois"){showMonth.toggle()}.popover(isPresented:$showMonth) {
-            CalendarMonth(m:m,day:day).frame(width:216).padding(14).preferredColorScheme(.dark)
+          icon("calendar", "Mois") { showMonth.toggle() }.popover(isPresented: $showMonth) {
+            CalendarMonth(m: m, day: day).frame(width: 216).padding(14).preferredColorScheme(.dark)
           }
         }
         if !compact { icon("chevron.left", "Précédent") { navigate(-1) } }

@@ -264,4 +264,17 @@ check(desktop.elapsed == 35 && desktop.duration == 3640, "desktop progress")
 for invalid in ["4:", "3:78", "3:1", "45", ":::", "-1:00"] {
   check(DesktopMetadata.seconds(invalid) == nil, "invalid time")
 }
+
+var layout = WidgetLayout([1, 0, 3, 7], "1.2,,nan,9")
+check(layout.sizes == [1.2, 1, 1, 1.45], "safe widget ratios")
+layout.move(from: 0, to: 3)
+check(layout.columns == [0, 3, 7, 1] && layout.sizes.last == 1.2, "size follows widget")
+check(WidgetLayout(layout.columns, layout.serialized).sizes == layout.sizes, "persist widget sizes")
+for width: CGFloat in [640, 720, 1100] {
+  for n in 0...4 {
+    let w = WidgetLayout(Array(1..<(n + 1)), "").widths(width, split: 0.6)
+    check(w.count == n && w.allSatisfy { $0 > 0 }, "positive widget sizes")
+    if n > 0 { check(abs(w.reduce(0, +) + CGFloat(n - 1) - width) < 0.001, "no overflow") }
+  }
+}
 print("\(n) checks passed")

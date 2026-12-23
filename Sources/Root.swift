@@ -60,6 +60,8 @@ struct Root: View {
   @AppStorage("third") var third = 6
   @AppStorage("fourth") var fourth = 3
   @AppStorage("split") var split = 0.50
+  @AppStorage("widgetSizes") var widgetSizes = ""
+  @ViewState private var editingWidgets = false
   @AppStorage("gestures") var gestures = true
   @AppStorage("openDelay") var openDelay = 0.18
   @AppStorage("closeDelay") var closeDelay = 0.52
@@ -111,6 +113,8 @@ struct Root: View {
     .animation(motion, value: m.panelSize)
     .animation(motion, value: m.peeking)
     .animation(motion, value: m.musicDetail)
+    .onChange(of: m.page) { editingWidgets = false }
+    .onChange(of: m.expanded) { if !m.expanded { editingWidgets = false } }
     .onHover { inside in
       guard !testing else { return }
       hovering = inside
@@ -132,15 +136,29 @@ struct Root: View {
     )
     .environment(\.colorScheme, .dark)
     .contextMenu {
-      Button("Modifier les widgets…") { m.preferences(2) }
+      Button("Modifier les widgets…") { editWidgets() }
       Button("Réglages…") { m.preferences(0) }
       Button("Quitter Titt") { NSApp.terminate(nil) }
     }
+  }
+  func editWidgets() {
+    m.page = 0
+    m.show(true)
+    m.pinned = true
+    DispatchQueue.main.async { editingWidgets = true }
   }
   var header: some View {
     HStack(spacing: 0) {
       if m.expanded {
         icon("gearshape", "Réglages") { m.preferences(0) }.foregroundStyle(.secondary)
+        if m.page == 0 {
+          icon(
+            editingWidgets ? "checkmark.circle.fill" : "square.grid.2x2",
+            editingWidgets ? "Terminer" : "Modifier les widgets"
+          ) {
+            if editingWidgets { editingWidgets = false } else { editWidgets() }
+          }.foregroundStyle(editingWidgets ? accent : .secondary)
+        }
         if m.page == 1 {
           icon(
             m.musicDetail != .none ? "sidebar.right" : "slider.horizontal.3",
@@ -236,7 +254,7 @@ struct Root: View {
           }
         }
         Divider()
-        Button("Modifier les widgets…") { m.preferences(2) }
+        Button("Modifier les widgets…") { editWidgets() }
       } label: {
         Image(systemName: "ellipsis").frame(width: 26, height: 24).contentShape(Rectangle())
       }
@@ -247,33 +265,32 @@ struct Root: View {
       )
       .fixedSize()
   }
-  var home: some View {
-    let ids = [left, right, third, fourth].filter { $0 != 0 }
-    return GeometryReader { geo in
-      HStack(spacing: 0) {
-        if ids.isEmpty {
-          Button("Choisir mes widgets") { m.preferences(2) }.frame(
-            maxWidth: .infinity, maxHeight: .infinity)
-        }
-        ForEach(ids.indices, id: \.self) { index in
-          let weights = ids.map { value -> CGFloat in
-            switch value {
-            case 1: return 1.22
-            case 7: return 0.88
-            case 6: return 1.16
-            default: return 1
-            }
+  @ViewBuilder var home: some View {
+    let layout = WidgetLayout([left, right, third, fourth], widgetSizes)
+    if editingWidgets {
+      WidgetComposer(layout: layout, split: $split) { updated in
+        left = updated.columns[0]
+        right = updated.columns[1]
+        third = updated.columns[2]
+        fourth = updated.columns[3]
+        widgetSizes = updated.serialized
+        m.resize()
+      } done: {
+        editingWidgets = false
+      }
+    } else {
+      GeometryReader { geo in
+        let widths = layout.widths(geo.size.width, split: split)
+        HStack(spacing: 0) {
+          if widths.isEmpty {
+            Button("Choisir mes widgets") { editWidgets() }.frame(
+              maxWidth: .infinity, maxHeight: .infinity)
           }
-          let ratio =
-            ids.count == 2
-            ? (index == 0 ? split : 1 - split) : weights[index] / weights.reduce(0, +)
-          homeWidget(ids[index]).padding(.horizontal, 10)
-            .frame(
-              width: max(1, (geo.size.width - CGFloat(ids.count - 1)) * ratio),
-              height: geo.size.height
-            )
-            .clipped()
-          if index != ids.count - 1 { Divider().frame(width: 1).padding(.vertical, 8) }
+          ForEach(Array(layout.visible.enumerated()), id: \.element) { index, slot in
+            homeWidget(layout.columns[slot]).padding(.horizontal, 10)
+              .frame(width: max(1, widths[index]), height: geo.size.height).clipped()
+            if index != widths.count - 1 { Divider().frame(width: 1).padding(.vertical, 8) }
+          }
         }
       }
     }
@@ -376,7 +393,7 @@ struct Root: View {
         Toggle("Ouvrir au survol", isOn: $hover)
         Toggle("Liquid Glass", isOn: $glass)
         Button("Tous les réglages…") { m.preferences(0) }
-        Button("Modifier les widgets…") { m.preferences(2) }
+        Button("Modifier les widgets…") { editWidgets() }
       }.tile()
       LocalShortcuts()
     }

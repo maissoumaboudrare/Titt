@@ -381,3 +381,48 @@ struct DesktopMetadata {
     }
   }
 }
+
+struct WidgetLayout {
+  var columns: [Int]
+  var sizes: [Double]
+  init(_ values: [Int], _ saved: String) {
+    columns = values
+    let parts = saved.split(separator: ",", omittingEmptySubsequences: false)
+    sizes = values.indices.map { index in
+      guard parts.indices.contains(index), let number = Double(parts[index]), number.isFinite else {
+        return 1
+      }
+      return min(1.45, max(0.65, number))
+    }
+  }
+  var serialized: String { sizes.map { String($0) }.joined(separator: ",") }
+  var visible: [Int] { columns.indices.filter { columns[$0] > 0 } }
+  mutating func move(from: Int, to: Int) {
+    guard columns.indices.contains(from), columns.indices.contains(to), from != to else { return }
+    columns.insert(columns.remove(at: from), at: to)
+    sizes.insert(sizes.remove(at: from), at: to)
+  }
+  func widths(_ width: CGFloat, split: Double) -> [CGFloat] {
+    let ids = visible
+    guard !ids.isEmpty else { return [] }
+    let space = max(0, width - CGFloat(ids.count - 1))
+    if ids.count == 2 {
+      let left = min(0.62, max(0.38, split))
+      return [space * left, space * (1 - left)]
+    }
+    let weights = ids.map { index -> Double in
+      let base: Double
+      switch columns[index] {
+      case 1: base = 1.22
+      case 7: base = 0.88
+      case 6: base = 1.16
+      default: base = 1
+      }
+      return sizes[index] * base
+    }
+    let total = weights.reduce(0, +)
+    let minimum = min(178, space / CGFloat(ids.count))
+    let remaining = space - minimum * CGFloat(ids.count)
+    return weights.map { minimum + remaining * $0 / total }
+  }
+}

@@ -290,7 +290,8 @@ struct Preferences: View {
           Button("Réinitialiser", role: .destructive) {
             for key in [
               "display", "allScreens", "glass", "tint", "width", "depth", "left", "right", "third",
-              "fourth", "split", "hidden", "order", "hover", "openDelay", "closeDelay",
+              "fourth", "split", "widgetSizes", "hidden", "order", "hover", "openDelay",
+              "closeDelay",
             ] { prefs.removeObject(forKey: key) }
             m.resize()
           }
@@ -315,6 +316,9 @@ struct WidgetSettings: View {
   @AppStorage("hidden") var hidden = ""
   var body: some View {
     Section("Accueil") {
+      Text(
+        "Dans l’encoche, fais un clic droit puis choisis Modifier les widgets pour les déplacer et régler leurs proportions."
+      )
       let bindings = [$left, $right, $third, $fourth]
       ForEach(0..<4, id: \.self) { n in
         Picker("Colonne \(n+1)", selection: bindings[n]) {
