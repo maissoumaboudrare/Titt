@@ -1,4 +1,4 @@
-# Matrice fonctionnelle · Titt 0.4.0
+# Matrice fonctionnelle · Titt 0.4.1
 
 Relevé du 17 décembre 2026. La [présentation française](https://getnotchnook.com/fr/) annonce 37 fonctions. Les [23 entrées du journal Pro 2.0](https://getnotchnook.com/changelog) regroupent plusieurs usages. Ce tableau les décompose et inclut les demandes complémentaires du projet. Le [journal Classic](https://getnotchnook.com/whats-new) sert aux régressions. Les fonctions propres à Windows, la facturation, les promotions et les autres produits ne font pas partie du périmètre.
 
@@ -29,13 +29,13 @@ Une ligne correspond à une capacité vérifiable. Les six états sont exclusifs
 | Interface | CPU et charge du Mac | Implémentée | Échantillons Mach et IOKit, aucune courbe synthétique |
 | Interface | Calcul des largeurs et déplacement des colonnes | Testée automatiquement | Tests/main.swift, conservation des dimensions et bornes |
 | Musique | Signaux du lecteur intégré | Testée automatiquement | WebKit local, isolation, regroupement des événements et pause simulée |
-| Musique | Ciblage de Deezer Web | Partielle | Chrome et Safari, lecture active unique si plusieurs onglets. Scripts compilés, session à tester. |
+| Musique | Ciblage de Deezer Web | Partielle | Chrome et Safari, lecture active unique ou reprise sur signature unique après pause. Scripts compilés, session à tester. |
 | Musique | Lecture intégrée | Partielle | WKWebView dédié, cookies, DRM et connexion externes dépendants de Deezer |
 | Musique | Deezer Desktop | Partielle | Option Accessibilité pour cibler les boutons et métadonnées. Analyse simulée, aucune session Desktop testée. |
 | Musique | Titre, artiste, album et illustration Web | Partielle | Media Session ou éléments visibles, dépend de la page |
 | Musique | Validation des origines et pochettes | Testée automatiquement | Origines trompeuses, mauvais schéma et URL non autorisée |
 | Musique | Lecture, pause, précédent et suivant ciblés | Partielle | Commandes simulées, disponibles selon l’onglet |
-| Musique | Position, durée, temps restant, recherche | Partielle | Média ou curseur HTML reconnu, temps interpolé brièvement, revalidation de la piste. |
+| Musique | Position, durée, temps restant, recherche | Partielle | Média ou curseur HTML reconnu, barre interactive, temps interpolé brièvement, revalidation de la piste. |
 | Musique | Volume du lecteur | Partielle | Média HTML accessible ou AppleScript |
 | Musique | Favoris | Partielle | Bouton identifiable et morceau inchangé exigés |
 | Musique | File et morceau suivant | Partielle | Jusqu’à 24 lignes exposées, sélection si bouton et identifiant cohérents. Test sur page locale. |

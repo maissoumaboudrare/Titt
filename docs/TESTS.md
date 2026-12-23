@@ -1,10 +1,10 @@
-# Validation de la préversion 0.4.0
+# Validation de la préversion 0.4.1
 
 Essais du 17 décembre 2026 sur un environnement macOS 27 arm64 avec Swift 6.4.4 et le SDK macOS 27.3. Le déploiement minimal compilé est macOS 14. Aucune campagne sur les anciennes versions du système.
 
 | Commande | Résultat observé | Portée |
 | --- | --- | --- |
-| `bash test.sh` | 205 vérifications Swift, 69 assertions JavaScript avec Node, 7 étapes de dialogue PTY et mesure PCM C réussies | Minuteurs, agenda, état, URL, niveaux manquants, géométrie, hooks, alignement des mots, faux DOM, vrai zsh et audio artificiel |
+| `bash test.sh` | 210 vérifications Swift, 72 assertions JavaScript avec Node, 7 étapes de dialogue PTY et mesure PCM C réussies | Minuteurs, agenda, état, URL, niveaux manquants, géométrie, hooks, alignement des mots, faux DOM, vrai zsh et audio artificiel |
 | `bash render.sh` | 43 images produites, base Messages et commande shell vérifiées | 13 panneaux, 16 sections de réglages, 5 tailles minimales, encoche compacte, cinq variantes musicales, dépôt, widgets et presse-papiers |
 | `bash render.sh` | 100 cycles du modèle, 10 000 passages sans minuteur, JPEG, PDF, TXT et ZIP réussis | Le chronométrage concerne uniquement Model.advance, pas la consommation de l’application |
 | `bash Tests/webkit.sh` | 29 contrôles WebKit | HTML local fictif, commandes, file, paroles, curseurs, événements et isolation. Aucun compte utilisé |
@@ -19,7 +19,7 @@ Les scripts AppleScript produits pour Safari, Chrome et Musique ont été compil
 
 1. Utiliser Xcode récent et Node pour la partie JavaScript. Lancer les commandes du README à la racine. Le test PTY attend de vrais retours de zsh. Un environnement sans WindowServer ne peut pas valider l’installateur.
 2. Examiner les PNG dans build en local. Ils ne font pas partie des paquets publics. Vérifier la lisibilité à petite largeur et avec la réduction de transparence.
-3. Vérifier l’archive téléchargée avec `shasum -a 256 Titt-0.4.0-arm64.zip` et comparer au fichier SHA256SUMS de la même version. Pour l’image disque, utiliser `hdiutil verify Titt-0.4.0-arm64.dmg`.
+3. Vérifier l’archive téléchargée avec `shasum -a 256 Titt-0.4.1-arm64.zip` et comparer au fichier SHA256SUMS de la même version. Pour l’image disque, utiliser `hdiutil verify Titt-0.4.1-arm64.dmg`.
 
 ## Validation manuelle restante
 

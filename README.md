@@ -1,10 +1,10 @@
 # Titt
 
-**0.4.0 · Préversion pour Mac Apple Silicon · macOS 14 ou ultérieur · MIT**
+**0.4.1 · Préversion pour Mac Apple Silicon · macOS 14 ou ultérieur · MIT**
 
 Titt place les commandes musicales, l’agenda, les fichiers et les outils de concentration sous la caméra du Mac. L’interface est en français. SwiftUI et AppKit assurent l’affichage. Les données restent sur le Mac, sauf les échanges nécessaires aux services que tu utilises.
 
-[Télécharger le ZIP](https://github.com/maissoumaboudrare/Titt/releases/download/v0.4.0/Titt-0.4.0-arm64.zip) · [DMG](https://github.com/maissoumaboudrare/Titt/releases/download/v0.4.0/Titt-0.4.0-arm64.dmg) · [Versions et empreintes](https://github.com/maissoumaboudrare/Titt/releases/tag/v0.4.0)
+[Télécharger le ZIP](https://github.com/maissoumaboudrare/Titt/releases/download/v0.4.1/Titt-0.4.1-arm64.zip) · [DMG](https://github.com/maissoumaboudrare/Titt/releases/download/v0.4.1/Titt-0.4.1-arm64.dmg) · [Versions et empreintes](https://github.com/maissoumaboudrare/Titt/releases/tag/v0.4.1)
 
 ## Installation et mise à jour
 
@@ -15,7 +15,7 @@ Titt place les commandes musicales, l’agenda, les fichiers et les outils de co
 L’application est signée localement, sans certificat Developer ID ni notarisation Apple. Si macOS refuse le téléchargement, laisse ses protections actives et compile le tag depuis une copie de confiance avec Xcode 26 ou plus récent. La chaîne de validation utilisée est décrite dans [Tests](docs/TESTS.md).
 
 ~~~sh
-git clone --branch v0.4.0 https://github.com/maissoumaboudrare/Titt.git
+git clone --branch v0.4.1 https://github.com/maissoumaboudrare/Titt.git
 cd Titt
 bash Installer.command
 ~~~

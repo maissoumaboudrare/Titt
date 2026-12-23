@@ -5,7 +5,7 @@ import SwiftUI
 import UserNotifications
 
 let version =
-  Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.0"
+  Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.1"
 let sections = [
   "Général", "Apparence", "Widgets", "Musique", "Audio", "Calendrier", "Fichiers", "Productivité",
   "Activités", "Agents", "Permissions", "Raccourcis", "Connexion", "Mise à jour", "Diagnostic",

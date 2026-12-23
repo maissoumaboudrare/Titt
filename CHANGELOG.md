@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.4.1 · préversion
+
+Reprise de Deezer après une pause avec plusieurs onglets si la piste est identifiable sans ambiguïté. Barre de progression élargie au survol, déplacement par clic ou glissement et réglage VoiceOver par pas de cinq secondes. Transition de pochette.
+
 ## 0.4.0 · préversion
 
 - Deezer dispose de volets pour la file et les paroles, d’un import sélectif de playlists et de commandes conditionnelles. Le suivi WebKit réagit aux événements. Le ciblage Desktop via Accessibilité est facultatif.
