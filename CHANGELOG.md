@@ -1,5 +1,13 @@
 # Journal des modifications
 
+## 0.4.0 · préversion
+
+- Deezer dispose de volets pour la file et les paroles, d’un import sélectif de playlists et de commandes conditionnelles. Le suivi WebKit réagit aux événements. Le ciblage Desktop via Accessibilité est facultatif.
+- Le survol agrandit l’encoche, la lecture dispose de transitions et les widgets peuvent être déplacés et redimensionnés sur place.
+- L’agenda présente un calendrier mensuel et des tâches datées locales.
+- Le dépôt propose Poche, AirDrop et conversion par lot. Les liens vidéo directs HTTPS et la création d’extraits MP4 sont pris en charge.
+- Ajout du panneau inférieur du presse-papiers, de raccourcis pour tous les panneaux et d’une boucle audio locale pour le Pomodoro.
+
 ## 0.3.0 · 17 décembre 2026 · préversion
 
 - Nouvelle encoche noire ou en verre, quatre colonnes configurables, barre flottante, gestes, raccourcis et poignées secondaires.

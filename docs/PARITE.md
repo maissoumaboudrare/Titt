@@ -1,4 +1,4 @@
-# Matrice fonctionnelle · Titt 0.3.0
+# Matrice fonctionnelle · Titt 0.4.0
 
 Relevé du 17 décembre 2026. La [présentation française](https://getnotchnook.com/fr/) annonce 37 fonctions. Les [23 entrées du journal Pro 2.0](https://getnotchnook.com/changelog) regroupent plusieurs usages. Ce tableau les décompose et inclut les demandes complémentaires du projet. Le [journal Classic](https://getnotchnook.com/whats-new) sert aux régressions. Les fonctions propres à Windows, la facturation, les promotions et les autres produits ne font pas partie du périmètre.
 
@@ -9,7 +9,7 @@ Une ligne correspond à une capacité vérifiable. Les six états sont exclusifs
 | Encoche | Démarrage, placement en haut, ouverture et repli | Validée en conditions réelles | Contrôle de fenêtre AppKit sur Mac arm64, sans animation |
 | Encoche | Largeur du bloc caméra et zone sûre | Implémentée | NSScreen et ses deux zones auxiliaires. Mesure physique à vérifier |
 | Encoche | Géométrie sans découpe et coordonnées négatives | Testée automatiquement | Rectangles synthétiques, Tests/main.swift |
-| Encoche | Survol, délais, clic et épingle | Implémentée | Root et Model |
+| Encoche | Survol, délais, clic et épingle | Implémentée | Aperçu élargi avant ouverture, délais, clic et épingle. Géométrie testée. |
 | Encoche | Fermeture extérieure, saisie, Échap | Implémentée | Moniteurs locaux et globaux, garde sur les feuilles |
 | Encoche | Dépôt depuis le Finder | Implémentée | URL de fichiers multiples |
 | Encoche | Compact avec activité et musique | Implémentée | Rendu compact et priorités |
@@ -23,29 +23,31 @@ Une ligne correspond à une capacité vérifiable. Les six états sont exclusifs
 | Interface | Ressort, flou et sélection animée | Partielle | Paramètres originaux, fidélité temporelle et fréquence non mesurées |
 | Interface | Réduire les animations | Implémentée | Environnement SwiftUI et NSWorkspace |
 | Interface | Navigation flottante et accès aux panneaux | Implémentée | Barre à libellé actif et menu secondaire |
-| Interface | Ordre, ajout et retrait des widgets | Partielle | Quatre colonnes par sélecteurs, glisser pour ordonner les onglets principaux |
-| Interface | Taille des widgets et du panneau | Partielle | Dimensions globales, proportions réglables à deux colonnes |
+| Interface | Ordre, ajout et retrait des widgets | Implémentée | Éditeur dans l’encoche avec sélecteurs et déplacement par poignée, quatre emplacements. |
+| Interface | Taille des widgets et du panneau | Partielle | Largeurs relatives mémorisées, hauteur globale. Pas de grille à plusieurs rangées. |
 | Interface | Écrans en français | Testée automatiquement | 13 rendus, tailles réduites et 16 catégories. Pas de traduction multilingue |
 | Interface | CPU et charge du Mac | Implémentée | Échantillons Mach et IOKit, aucune courbe synthétique |
-| Musique | Ciblage de Deezer Web | Partielle | Chrome et Safari, un onglet HTTPS. Scripts compilés, session à tester |
+| Interface | Calcul des largeurs et déplacement des colonnes | Testée automatiquement | Tests/main.swift, conservation des dimensions et bornes |
+| Musique | Signaux du lecteur intégré | Testée automatiquement | WebKit local, isolation, regroupement des événements et pause simulée |
+| Musique | Ciblage de Deezer Web | Partielle | Chrome et Safari, lecture active unique si plusieurs onglets. Scripts compilés, session à tester. |
 | Musique | Lecture intégrée | Partielle | WKWebView dédié, cookies, DRM et connexion externes dépendants de Deezer |
-| Musique | Deezer Desktop | Partielle | Titre de fenêtre si accessible, commandes globales macOS |
+| Musique | Deezer Desktop | Partielle | Option Accessibilité pour cibler les boutons et métadonnées. Analyse simulée, aucune session Desktop testée. |
 | Musique | Titre, artiste, album et illustration Web | Partielle | Media Session ou éléments visibles, dépend de la page |
 | Musique | Validation des origines et pochettes | Testée automatiquement | Origines trompeuses, mauvais schéma et URL non autorisée |
 | Musique | Lecture, pause, précédent et suivant ciblés | Partielle | Commandes simulées, disponibles selon l’onglet |
-| Musique | Position, durée, temps restant, recherche | Partielle | Déplacement limité à la plage accessible et même piste |
+| Musique | Position, durée, temps restant, recherche | Partielle | Média ou curseur HTML reconnu, temps interpolé brièvement, revalidation de la piste. |
 | Musique | Volume du lecteur | Partielle | Média HTML accessible ou AppleScript |
 | Musique | Favoris | Partielle | Bouton identifiable et morceau inchangé exigés |
-| Musique | File et morceau suivant | Partielle | Ouverture dans le lecteur et lecture du titre suivant exposé |
-| Musique | Paroles synchronisées | Partielle | Ligne active si affichée. Pas de catalogue ni moteur de synchronisation |
-| Musique | Playlists Deezer | Partielle | Import manuel des liens présents sur la page, favoris locaux et ouverture |
+| Musique | File et morceau suivant | Partielle | Jusqu’à 24 lignes exposées, sélection si bouton et identifiant cohérents. Test sur page locale. |
+| Musique | Paroles synchronisées | Partielle | Volet à trois lignes, signal WebKit déclenché par le site. Pas de synchronisation si les lignes sont absentes. |
+| Musique | Playlists Deezer | Partielle | Import sélectif, recherche, liens locaux, lancement si le bouton de la liste ouverte est identifiable. |
 | Musique | Validation des liens de playlists | Testée automatiquement | Déduplication et suppression des paramètres, cas hostiles |
 | Musique | Bibliothèque Deezer complète et synchronisée | Bloquée techniquement | Autorisation OAuth et accès développeur non disponibles pour ce projet |
 | Musique | Musique et Spotify | Partielle | Métadonnées et contrôles AppleScript. Pas de pochette ni file native |
 | Musique | Sélection dynamique de la source | Partielle | Choix manuel persistant et surveillance des lancements |
 | Musique | Autres lecteurs | Partielle | Touches globales, sans identification garantie |
 | Musique | Métadonnées universelles En cours de lecture | Bloquée techniquement | Aucune API publique générale identifiée pour le contenu des autres applications |
-| Musique | Lecture aléatoire et répétition | Absente | Utiliser le lecteur |
+| Musique | Lecture aléatoire et répétition | Partielle | Commandes conditionnelles pour Deezer, Musique et Spotify. Tests WebKit locaux. |
 | Audio | Choix de la sortie et mise à jour | Implémentée | Core Audio avec événements des périphériques |
 | Audio | Volume de la sortie | Partielle | Si le périphérique accepte le volume principal virtuel |
 | Audio | Volumes par application | Partielle | Musique et Spotify séparément, volume Web si exposé. Pas de mixeur universel |
@@ -67,27 +69,29 @@ Une ligne correspond à une capacité vérifiable. Les six états sont exclusifs
 | Agenda | Création, modification et suppression | Partielle | Événements simples uniquement, suppression confirmée |
 | Agenda | Prochain rendez-vous et décompte | Implémentée | Décompte sous une heure, alerte dans les cinq minutes |
 | Agenda | Détection de liens de réunion | Testée automatiquement | Zoom, Teams, Meet, FaceTime et hôtes frauduleux |
-| Agenda | Vue mensuelle et tâches datées | Absente | Calendrier externe accessible |
+| Agenda | Vue mensuelle et tâches datées | Implémentée | Grille du mois, sélection de date, tâches locales, report au lendemain. Fonctionne sans accès EventKit pour les tâches. |
+| Agenda | Calcul du mois et persistance des tâches | Testée automatiquement | 42 jours, changement d’heure et sérialisation |
+| Fichiers | Export d’un extrait local | Testée automatiquement | Vidéo générée de deux secondes, extrait MP4 relu et fichier invalide rejeté |
 | Fichiers | Bac de session et poche persistante | Implémentée | Références locales, sans copie automatique |
 | Fichiers | Entrées multiples, sortie et collage | Implémentée | NSItemProvider, Finder et presse-papiers |
 | Fichiers | Poches multiples par secousse | Absente | Une poche et une liste de session |
 | Fichiers | Déplacement par Option et piles | Absente | Les originaux ne sont pas déplacés |
 | Fichiers | Favoris et références disparues | Implémentée | Étoile, état Introuvable et retrait sans suppression |
 | Fichiers | Quick Look, partage et AirDrop | Implémentée | Services natifs, essai avec destinataire requis |
-| Fichiers | Dépôt direct vers AirDrop et conversion | Partielle | Action disponible sur chaque ligne après dépôt |
+| Fichiers | Dépôt direct vers AirDrop et conversion | Implémentée | Trois zones, choix du format et conversion séquentielle. Envoi AirDrop à confirmer sur Mac. |
 | Fichiers | JPEG, PDF image, texte et ZIP | Testée automatiquement | sips, textutil et ditto sur fichiers de contrôle |
 | Fichiers | PNG et MP4 | Partielle | sips et avconvert selon les formats, MP4 non validé |
-| Fichiers | Téléchargement et découpe de vidéo par lien | Absente | Le suivi observe les fichiers du navigateur |
-| Fichiers | Historique du presse-papiers | Partielle | Texte facultatif en mémoire et recherche. Pas de rayon inférieur ni de collections |
+| Fichiers | Téléchargement et découpe de vidéo par lien | Partielle | Liens directs HTTPS MP4, MOV et M4V, progression si connue, annulation et découpage local. Pas de sites de streaming. |
+| Fichiers | Historique du presse-papiers | Partielle | Textes en mémoire, recherche, filtres, tri et favoris de session dans le panneau inférieur. Pas de collections personnalisées. |
 | Fichiers | Exclusion des contenus marqués sensibles | Testée automatiquement | Types de presse-papiers, sans garantie sur les secrets en texte ordinaire |
 | Productivité | Notes et fenêtre étendue | Implémentée | Brouillon local partagé avec le widget |
 | Productivité | Notes enrichies multiples | Absente | Texte simple |
-| Productivité | Tâches, priorité, achèvement et restauration | Partielle | Liste locale et historique, sans fenêtre mensuelle |
+| Productivité | Tâches, priorité, achèvement et restauration | Partielle | Liste et historique de Focus, tâches datées dans Agenda. Listes séparées. |
 | Productivité | Compte à rebours et reprise | Testée automatiquement | Échéance, pause, réveil, sérialisation |
 | Productivité | Pomodoro réglable | Testée automatiquement | Travail, pauses, cycles et migration 0.2 |
 | Productivité | Minuteurs simultanés | Implémentée | Échéances nommées persistantes |
 | Productivité | Graduation du minuteur et haptique | Implémentée | Glisser à l’arrêt dans le widget |
-| Productivité | Musique de concentration automatique | Absente | Lecteur séparé |
+| Productivité | Musique de concentration automatique | Implémentée | Fichier audio choisi par l’utilisateur, en boucle pendant les phases de travail du Pomodoro. Écoute à vérifier. |
 | Productivité | Chronomètre et tours | Testée automatiquement | Durée, reprise et décimales |
 | Productivité | Notifications natives | Partielle | Fins de minuteur quand Titt fonctionne, après autorisation |
 | Productivité | Prompteur, vitesse et scripts | Implémentée | Défilement et bibliothèque locale |
@@ -107,7 +111,7 @@ Une ligne correspond à une capacité vérifiable. Les six états sont exclusifs
 | Agents | Suivi des sessions et fin de tâche | Partielle | États locaux facultatifs, pas de journal détaillé ni de réponses aux questions |
 | Agents | Quotas et dates de renouvellement | Absente | Pas de lecture des identifiants des clients |
 | Réglages | Fenêtre native redimensionnable | Implémentée | Seize catégories avec navigation |
-| Réglages | Raccourcis globaux | Partielle | Activation facultative, neuf destinations et bascule, combinaisons fixes |
+| Réglages | Raccourcis globaux | Partielle | Bascule, 13 panneaux et presse-papiers. Combinaisons fixes. |
 | Réglages | Connexion, permissions et diagnostic | Implémentée | SMAppService, statuts et liens vers Réglages système |
 | Réglages | Réinitialisation visuelle | Implémentée | Confirmation, conserve les contenus |
 | Livraison | Mise à jour manuelle et sauvegarde | Validée en conditions réelles | Installation locale isolée avec vrai contrôle graphique |
